@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>TeqStore &mdash; store listing asset generator</title>
+<meta name="theme-color" content="#16171b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<script src="jszip.min.js"></script>
+<style>
+:root{
+  --bg:#16171b; --panel:#1f2127; --panel2:#24262e; --edge:#2c2f37;
+  --ink:#d7dae2; --dim:#8b90a0; --faint:#5a5f6e;
+  --cyan:#45c8ff; --amber:#ffb54c; --guide:#54e3a4; --red:#ff7a7a;
+  font-size:13px;
+}
+*{box-sizing:border-box; margin:0; padding:0}
+html,body{height:100%; overflow:hidden}
+body{
+  background:var(--bg); color:var(--ink);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  font-size:13px; line-height:1.5;
+  display:grid; grid-template-rows:auto auto 1fr; user-select:none;
+}
+.mono{font-family:ui-monospace,"Cascadia Code","JetBrains Mono",Menlo,Consolas,monospace}
+
+header{
+  display:flex; align-items:center; gap:8px; padding:8px 14px;
+  background:var(--panel); border-bottom:1px solid var(--edge);
+}
+.logo{display:flex; align-items:center; gap:8px}
+.logo b{font-size:14px; letter-spacing:.4px}
+.logo span{color:var(--faint); font-size:11px}
+.logo img{width:22px; height:22px; border-radius:5px}
+.spacer{flex:1}
+a.reflink{color:var(--dim); font-size:11px; text-decoration:none}
+a.reflink:hover{color:var(--cyan)}
+
+/* ---------- tabs ---------- */
+.tabbar{
+  display:flex; gap:2px; padding:0 14px; background:var(--panel);
+  border-bottom:1px solid var(--edge);
+}
+.tab{
+  padding:10px 16px; font-size:12.5px; color:var(--dim); cursor:pointer;
+  border-bottom:2px solid transparent; background:transparent; border-top:none; border-left:none; border-right:none;
+  font-family:inherit;
+}
+.tab:hover{color:var(--ink)}
+.tab.on{color:var(--ink); border-bottom-color:var(--cyan)}
+
+main{overflow-y:auto; padding:22px; max-width:1180px; margin:0 auto; width:100%}
+.panel{display:none}
+.panel.on{display:block}
+
+h2.sec{font-size:11px; text-transform:uppercase; letter-spacing:1.2px; color:var(--faint); font-weight:600; margin:22px 0 10px}
+h2.sec:first-child{margin-top:0}
+
+.card{background:var(--panel); border:1px solid var(--edge); border-radius:12px; padding:18px}
+.grid2col{display:grid; grid-template-columns:1fr 320px; gap:20px; align-items:start}
+
+.dropzone{
+  border:2px dashed var(--edge); border-radius:12px; padding:28px; text-align:center;
+  color:var(--faint); font-size:12px; cursor:pointer; transition:border-color .2s;
+}
+.dropzone:hover, .dropzone.drag{border-color:var(--cyan); color:var(--dim)}
+.dropzone .big{color:var(--ink); font-size:14px; margin-bottom:4px}
+
+button{
+  background:transparent; color:var(--ink); border:none; cursor:pointer;
+  padding:7px 14px; font:inherit; border-radius:8px; display:inline-flex; align-items:center; gap:6px;
+}
+.btn{background:var(--panel2); border:1px solid var(--edge)}
+.btn:hover{background:#2d3039}
+.btn.primary{background:var(--cyan); color:#06232f; border:none; font-weight:600}
+.btn.primary:hover{background:#6ad4ff}
+.btn:disabled{opacity:.4; cursor:default}
+.btn.sm{padding:4px 10px; font-size:11px}
+
+.row{display:flex; gap:8px; align-items:center; margin-bottom:8px; flex-wrap:wrap}
+label.check{display:flex; align-items:center; gap:6px; color:var(--dim); font-size:12px; cursor:pointer}
+input[type=color]{width:32px; height:28px; border:1px solid var(--edge); border-radius:6px; background:none; padding:0; cursor:pointer}
+input[type=range]{accent-color:var(--cyan)}
+input[type=text], textarea{
+  background:var(--bg); color:var(--ink); border:1px solid var(--edge); border-radius:8px;
+  padding:8px 10px; font:inherit; width:100%; resize:vertical;
+}
+textarea{min-height:70px; line-height:1.5}
+
+/* ---------- icon preview swatches ---------- */
+.iconRow{display:flex; gap:18px; flex-wrap:wrap; margin-top:14px}
+.swatch{display:flex; flex-direction:column; align-items:center; gap:8px}
+.swatch canvas{border-radius:14px; background:#22242b repeat; background-size:10px 10px; border:1px solid var(--edge)}
+.swatch .lbl{font-size:11px; color:var(--dim); text-align:center}
+.swatch .lbl b{color:var(--ink)}
+.safezone{position:relative}
+.safezone::after{
+  content:""; position:absolute; inset:16.5%; border:1.5px dashed rgba(84,227,164,.7); border-radius:50%; pointer-events:none;
+}
+
+/* ---------- feature graphic crop ---------- */
+#fgViewport{
+  position:relative; width:100%; aspect-ratio:1024/500; background:#101116;
+  border-radius:12px; overflow:hidden; border:1px solid var(--edge); cursor:grab;
+}
+#fgViewport.dragging{cursor:grabbing}
+#fgCanvas{position:absolute; inset:0; width:100%; height:100%}
+
+/* ---------- screenshots ---------- */
+.shotGrid{display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:14px; margin-top:14px}
+.shotCard{background:var(--panel2); border:1px solid var(--edge); border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:8px}
+.shotCard img{width:100%; border-radius:6px; background:#101116; display:block; max-height:160px; object-fit:contain}
+.shotCard .nm{font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.shotCard .status{font-size:10.5px; padding:3px 8px; border-radius:20px; display:inline-flex; align-items:center; gap:4px; width:fit-content}
+.status.ok{background:rgba(84,227,164,.12); color:var(--guide)}
+.status.bad{background:rgba(255,122,122,.12); color:var(--red)}
+.shotCard .del{align-self:flex-end; color:var(--faint); background:transparent; border:none; cursor:pointer; padding:2px 6px}
+.shotCard .del:hover{color:var(--red)}
+
+/* ---------- text limits ---------- */
+.charCount{font-size:11px; text-align:right; margin-top:-4px; color:var(--dim)}
+.charCount.ok{color:var(--guide)}
+.charCount.bad{color:var(--red)}
+.fieldLabel{font-size:12px; color:var(--dim); margin-bottom:6px; display:flex; justify-content:space-between}
+
+.dlgNote{color:var(--faint); font-size:11.5px; line-height:1.6; margin-top:10px}
+.pill{font-size:10.5px; padding:2px 8px; border-radius:20px; background:var(--panel2); color:var(--dim); border:1px solid var(--edge)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo"><img src="icon-192.png" alt=""><div><b>TeqStore</b><br><span>store listing asset generator</span></div></div>
+  <div class="spacer"></div>
+  <a class="reflink" href="https://play.google.com/console/about/guides/releasewithconfidence/" target="_blank" rel="noopener">Google Play asset specs ↗</a>
+  <button class="btn" id="btnHelp" title="How to use TeqStore (?)" style="margin-left:8px">?</button>
+</header>
+
+<div class="tabbar">
+  <button class="tab on" data-tab="icon">App Icon</button>
+  <button class="tab" data-tab="feature">Feature Graphic</button>
+  <button class="tab" data-tab="shots">Screenshots</button>
+  <button class="tab" data-tab="text">Text Limits</button>
+</div>
+
+<main>
+
+  <!-- ============================== ICON ============================== -->
+  <div class="panel on" id="panel-icon">
+    <h2 class="sec">Source</h2>
+    <div class="card">
+      <div id="iconDrop" class="dropzone">
+        <div class="big">Drop your master icon here</div>
+        <div>Square, at least 512×512 (1024×1024 recommended) &middot; PNG</div>
+      </div>
+      <input type="file" id="iconInput" accept="image/*" hidden>
+      <label class="check" style="margin-top:12px">
+        <input type="checkbox" id="hasLayers"> I already have separate foreground/background layers for the adaptive icon
+      </label>
+      <div id="layerInputs" style="display:none; margin-top:10px">
+        <div class="row">
+          <div class="dropzone" id="fgDrop" style="flex:1; padding:14px">
+            <div class="big" style="font-size:12px">Foreground layer</div>
+            <div>Transparent PNG, subject only</div>
+          </div>
+          <div class="dropzone" id="bgDrop" style="flex:1; padding:14px">
+            <div class="big" style="font-size:12px">Background layer</div>
+            <div>Solid or patterned, no subject</div>
+          </div>
+        </div>
+        <input type="file" id="fgInput" accept="image/*" hidden>
+        <input type="file" id="bgInput" accept="image/*" hidden>
+      </div>
+    </div>
+
+    <h2 class="sec">Preview</h2>
+    <div class="card">
+      <div class="row" style="margin-bottom:4px">
+        <span class="pill">Dashed circle = safe zone other launcher shapes won't crop</span>
+      </div>
+      <div class="iconRow" id="iconPreviewRow">
+        <div class="empty" style="color:var(--faint)">Add a source icon to see previews.</div>
+      </div>
+    </div>
+
+    <h2 class="sec">Export</h2>
+    <div class="card">
+      <label class="check"><input type="checkbox" id="includeLegacy" checked> Include legacy launcher sizes (48–192px, for manual mipmap placement)</label>
+      <div class="row" style="margin-top:12px">
+        <button class="btn primary" id="btnExportIcon" disabled>Export icon set → folder/ZIP</button>
+      </div>
+      <div class="dlgNote">Hi-res icon (512×512) goes straight in Play Console's store listing. Adaptive foreground/background (432×432 each) go in Android Studio under <span class="mono">res/mipmap-anydpi-v26</span>. If you only have one flat icon, TeqStore auto-builds a safe-zone-respecting adaptive split — check it before shipping, since a real designed split usually looks better.</div>
+    </div>
+  </div>
+
+  <!-- ============================== FEATURE GRAPHIC ============================== -->
+  <div class="panel" id="panel-feature">
+    <h2 class="sec">Source</h2>
+    <div class="card">
+      <div id="featureDrop" class="dropzone">
+        <div class="big">Drop a wide source image here</div>
+        <div>Anything works — you'll position the crop next</div>
+      </div>
+      <input type="file" id="featureInput" accept="image/*" hidden>
+    </div>
+
+    <h2 class="sec">Crop to 1024 &times; 500</h2>
+    <div class="card" id="featureCropCard" style="display:none">
+      <div id="fgViewport"><canvas id="fgCanvas"></canvas></div>
+      <div class="row" style="margin-top:12px">
+        <label style="color:var(--dim); font-size:12px; min-width:40px">Zoom</label>
+        <input type="range" id="fgZoom" min="100" max="400" value="100" style="flex:1">
+      </div>
+      <div class="dlgNote">Drag inside the frame to reposition. Google Play's feature graphic must be exactly 1024×500, no alpha — this crops and flattens it for you.</div>
+    </div>
+
+    <h2 class="sec">Export</h2>
+    <div class="card">
+      <button class="btn primary" id="btnExportFeature" disabled>Export feature graphic</button>
+    </div>
+  </div>
+
+  <!-- ============================== SCREENSHOTS ============================== -->
+  <div class="panel" id="panel-shots">
+    <h2 class="sec">Source</h2>
+    <div class="card">
+      <div id="shotsDrop" class="dropzone">
+        <div class="big">Drop screenshots here</div>
+        <div>2–8 images &middot; Google Play accepts 320–3840px per side, aspect ratio up to 2:1</div>
+      </div>
+      <input type="file" id="shotsInput" accept="image/*" multiple hidden>
+    </div>
+
+    <h2 class="sec">Validation <span id="shotsCount" class="mono" style="color:var(--dim); text-transform:none; letter-spacing:0"></span></h2>
+    <div class="card">
+      <div id="shotsEmpty" style="color:var(--faint); font-size:12px">No screenshots loaded yet.</div>
+      <div class="shotGrid" id="shotGrid"></div>
+    </div>
+
+    <h2 class="sec">Export</h2>
+    <div class="card">
+      <label class="check"><input type="checkbox" id="autoFixShots" checked> Auto-fix screenshots that fail validation (scale to fit bounds, never distorts aspect ratio)</label>
+      <div class="row" style="margin-top:12px">
+        <button class="btn primary" id="btnExportShots" disabled>Export screenshots → folder/ZIP</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================== TEXT LIMITS ============================== -->
+  <div class="panel" id="panel-text">
+    <h2 class="sec">Store listing text</h2>
+    <div class="card">
+      <div class="fieldLabel"><span>Title</span><span class="pill">max 30</span></div>
+      <input type="text" id="txTitle" placeholder="Forge & Ruin">
+      <div class="charCount" id="cTitle">0 / 30</div>
+
+      <div class="fieldLabel" style="margin-top:16px"><span>Short description</span><span class="pill">max 80</span></div>
+      <textarea id="txShort" style="min-height:50px" placeholder="A brutal blacksmithing RPG where every blade you forge tells a story."></textarea>
+      <div class="charCount" id="cShort">0 / 80</div>
+
+      <div class="fieldLabel" style="margin-top:16px"><span>Full description</span><span class="pill">max 4000</span></div>
+      <textarea id="txFull" style="min-height:220px" placeholder="Your full store listing description…"></textarea>
+      <div class="charCount" id="cFull">0 / 4000</div>
+
+      <div class="dlgNote">These are Google Play's current limits. Double-check Play Console at submission time in case they've changed — this tool validates length only, it doesn't check for policy violations or restricted content.</div>
+    </div>
+  </div>
+
+</main>
+
+<!-- Help Overlay -->
+<div id="helpOverlay" style="display:none; position:fixed; inset:0; z-index:220; background:rgba(10,11,14,.85); align-items:center; justify-content:center;">
+  <div style="background:var(--panel); border:1px solid var(--edge); border-radius:16px; padding:26px 30px; max-width:600px; width:92%; max-height:85vh; overflow-y:auto">
+    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px">
+      <div style="font-size:16px; font-weight:700">How to use TeqStore</div>
+      <button id="helpClose" style="background:transparent; border:none; color:var(--dim); font-size:20px; cursor:pointer; padding:2px 8px">✕</button>
+    </div>
+
+    <h3 style="font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--faint); margin-bottom:8px">App Icon tab</h3>
+    <ul style="margin:0 0 18px 18px; color:var(--dim); font-size:12.5px; line-height:1.9">
+      <li>Drop one square master icon (1024×1024 recommended). Get a 512×512 hi-res icon for Play Console's store listing, plus 432×432 adaptive foreground/background layers for Android Studio.</li>
+      <li>The dashed circle in the preview is the <b style="color:var(--ink)">safe zone</b> — content inside it survives every launcher mask shape; content outside may get cropped depending on the device.</li>
+      <li>No separate layers? TeqStore auto-builds a reasonable split (icon inset to the safe zone, background sampled from the source) — check it before shipping, since a deliberately designed split usually looks better.</li>
+    </ul>
+
+    <h3 style="font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--faint); margin-bottom:8px">Feature Graphic tab</h3>
+    <ul style="margin:0 0 18px 18px; color:var(--dim); font-size:12.5px; line-height:1.9">
+      <li>Drop any wide image, drag inside the frame to reposition, use the zoom slider to fill — exports exactly 1024×500, flattened. That's Google Play's one genuinely fixed size requirement.</li>
+    </ul>
+
+    <h3 style="font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--faint); margin-bottom:8px">Screenshots tab</h3>
+    <ul style="margin:0 0 18px 18px; color:var(--dim); font-size:12.5px; line-height:1.9">
+      <li><b style="color:var(--ink)">Google Play does not require one fixed screenshot size</b> — it validates shorter side (320–3840px) and aspect ratio (up to 2:1) instead. TeqStore checks your screenshots against those real rules, not an invented dimension.</li>
+      <li>Auto-fix handles all three ways a screenshot can fail: too small (scales up), too large (scales down), and bad ratio (pads the short side — this preserves every original pixel instead of cropping content out).</li>
+    </ul>
+
+    <h3 style="font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--faint); margin-bottom:8px">Text Limits tab</h3>
+    <ul style="margin:0 0 4px 18px; color:var(--dim); font-size:12.5px; line-height:1.9">
+      <li>Live character counters for Title (30), Short description (80), Full description (4000) — Google Play's current limits. Checks length only; doesn't write copy or check for policy violations.</li>
+      <li>Covers Google Play only — Apple's screenshot spec is a rigid per-device-class size matrix that shifts with every new iPhone, so it's deliberately left out rather than risk shipping stale numbers.</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+
+/* ============================== tabs ============================== */
+document.querySelectorAll(".tab").forEach(btn=>{
+  btn.addEventListener("click",()=>{
+    document.querySelectorAll(".tab").forEach(b=>b.classList.remove("on"));
+    document.querySelectorAll(".panel").forEach(p=>p.classList.remove("on"));
+    btn.classList.add("on");
+    $("panel-"+btn.dataset.tab).classList.add("on");
+  });
+});
+
+/* ============================== shared helpers ============================== */
+function loadImageFile(file){
+  return new Promise((res,rej)=>{
+    const url=URL.createObjectURL(file);
+    const im=new Image();
+    im.onload=()=>{
+      const c=document.createElement("canvas"); c.width=im.naturalWidth; c.height=im.naturalHeight;
+      c.getContext("2d").drawImage(im,0,0);
+      URL.revokeObjectURL(url);
+      res(c);
+    };
+    im.onerror=()=>{ URL.revokeObjectURL(url); rej(new Error("Failed to load "+file.name)); };
+    im.src=url;
+  });
+}
+function setupDropzone(el, onFiles, multiple){
+  el.addEventListener("click",()=>el._input && el._input.click());
+  el.addEventListener("dragover",e=>{ e.preventDefault(); el.classList.add("drag"); });
+  el.addEventListener("dragleave",()=>el.classList.remove("drag"));
+  el.addEventListener("drop",e=>{
+    e.preventDefault(); el.classList.remove("drag");
+    const files=[...e.dataTransfer.files].filter(f=>f.type.startsWith("image/"));
+    if(files.length) onFiles(multiple?files:[files[0]]);
+  });
+}
+async function toBlob(canvas, type, quality){
+  return new Promise(res=>canvas.toBlob(b=>res(b), type, quality));
+}
+function safeName(s){ return (s||"asset").replace(/[^\w.\- ]+/g,"_").trim()||"asset"; }
+const FOLDER_OK = "showDirectoryPicker" in window;
+function dl(blob,name){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob); a.download=name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+async function writeToDir(root,path,blob){
+  const parts=path.split("/").filter(Boolean);
+  let dir=root;
+  for(let i=0;i<parts.length-1;i++) dir=await dir.getDirectoryHandle(parts[i],{create:true});
+  const fh=await dir.getFileHandle(parts[parts.length-1],{create:true});
+  const w=await fh.createWritable(); await w.write(blob); await w.close();
+}
+async function exportFiles(destFolderName, files){
+  // files: [{name, blob}]
+  if(FOLDER_OK){
+    let root;
+    try{ root=await showDirectoryPicker({mode:"readwrite"}); }catch(e){ return; }
+    try{
+      root=await root.getDirectoryHandle(destFolderName,{create:true});
+      for(const f of files) await writeToDir(root, f.name, f.blob);
+      alert(`Saved ${files.length} file(s) to /${destFolderName}`);
+    }catch(e){ alert("Export failed: "+(e.message||e)); }
+    return;
+  }
+  const zip=new JSZip();
+  for(const f of files) zip.file(f.name, f.blob);
+  const out=await zip.generateAsync({type:"blob"});
+  dl(out, destFolderName+".zip");
+}
+
+/* ============================== ICON TAB ============================== */
+const ICON = { master:null, fg:null, bg:null };
+
+setupDropzone($("iconDrop"), async files=>{ ICON.master=await loadImageFile(files[0]); renderIconPreviews(); }, false);
+$("iconDrop")._input=$("iconInput");
+$("iconInput").addEventListener("change",async e=>{ if(e.target.files[0]) ICON.master=await loadImageFile(e.target.files[0]); renderIconPreviews(); e.target.value=""; });
+
+setupDropzone($("fgDrop"), async files=>{ ICON.fg=await loadImageFile(files[0]); renderIconPreviews(); }, false);
+$("fgDrop")._input=$("fgInput");
+$("fgInput").addEventListener("change",async e=>{ if(e.target.files[0]) ICON.fg=await loadImageFile(e.target.files[0]); renderIconPreviews(); e.target.value=""; });
+
+setupDropzone($("bgDrop"), async files=>{ ICON.bg=await loadImageFile(files[0]); renderIconPreviews(); }, false);
+$("bgDrop")._input=$("bgInput");
+$("bgInput").addEventListener("change",async e=>{ if(e.target.files[0]) ICON.bg=await loadImageFile(e.target.files[0]); renderIconPreviews(); e.target.value=""; });
+
+$("hasLayers").addEventListener("change",()=>{
+  $("layerInputs").style.display = $("hasLayers").checked ? "block":"none";
+  renderIconPreviews();
+});
+
+function drawContain(ctx, img, x,y,w,h){
+  const s=Math.min(w/img.width, h/img.height);
+  const dw=img.width*s, dh=img.height*s;
+  ctx.drawImage(img, x+(w-dw)/2, y+(h-dh)/2, dw, dh);
+}
+
+function buildAdaptiveLayers(){
+  // returns {fgCanvas, bgCanvas} at 432x432
+  const SIZE=432;
+  const fgC=document.createElement("canvas"); fgC.width=fgC.height=SIZE;
+  const bgC=document.createElement("canvas"); bgC.width=bgC.height=SIZE;
+  const fgx=fgC.getContext("2d"), bgx=bgC.getContext("2d");
+
+  if($("hasLayers").checked && ICON.fg && ICON.bg){
+    drawContain(fgx, ICON.fg, 0,0,SIZE,SIZE);
+    drawContain(bgx, ICON.bg, 0,0,SIZE,SIZE);
+  } else if(ICON.master){
+    // quick auto-split: inset the flat icon to ~66% (safe zone) on the fg
+    // layer, plain sampled-edge-color fill on the bg layer
+    const inset = SIZE*0.34/2;
+    drawContain(fgx, ICON.master, inset, inset, SIZE-inset*2, SIZE-inset*2);
+    // sample a background color from the icon's corner pixel
+    const tmp=document.createElement("canvas"); tmp.width=tmp.height=1;
+    tmp.getContext("2d").drawImage(ICON.master,0,0,1,1);
+    const [r,g,b]=tmp.getContext("2d").getImageData(0,0,1,1).data;
+    bgx.fillStyle=`rgb(${r},${g},${b})`;
+    bgx.fillRect(0,0,SIZE,SIZE);
+  }
+  return {fgCanvas:fgC, bgCanvas:bgC};
+}
+
+function renderIconPreviews(){
+  const row=$("iconPreviewRow");
+  $("btnExportIcon").disabled = !ICON.master && !(ICON.fg&&ICON.bg);
+  if(!ICON.master && !(ICON.fg&&ICON.bg)){
+    row.innerHTML='<div class="empty" style="color:var(--faint)">Add a source icon to see previews.</div>';
+    return;
+  }
+  row.innerHTML="";
+
+  // hi-res store icon (512, from master if present, else composited layers)
+  const hiC=document.createElement("canvas"); hiC.width=hiC.height=512;
+  const hix=hiC.getContext("2d");
+  if(ICON.master) drawContain(hix, ICON.master, 0,0,512,512);
+  else { const {fgCanvas,bgCanvas}=buildAdaptiveLayers(); hix.drawImage(bgCanvas,0,0,512,512); hix.drawImage(fgCanvas,0,0,512,512); }
+  addSwatch(row, hiC, 120, "Hi-res icon", "512×512 · Play Store listing", false);
+
+  const {fgCanvas,bgCanvas}=buildAdaptiveLayers();
+  const combo=document.createElement("canvas"); combo.width=combo.height=432;
+  const cx=combo.getContext("2d"); cx.drawImage(bgCanvas,0,0); cx.drawImage(fgCanvas,0,0);
+  addSwatch(row, combo, 120, "Adaptive (combined)", "432×432 · preview only", true);
+  addSwatch(row, fgCanvas, 100, "Foreground layer", "432×432", true);
+  addSwatch(row, bgCanvas, 100, "Background layer", "432×432", false);
+}
+function addSwatch(row, srcCanvas, displaySize, label, sub, showSafeZone){
+  const wrap=document.createElement("div"); wrap.className="swatch";
+  const holder=document.createElement("div"); holder.className=showSafeZone?"safezone":"";
+  const c=document.createElement("canvas"); c.width=c.height=displaySize;
+  c.getContext("2d").drawImage(srcCanvas,0,0,displaySize,displaySize);
+  holder.appendChild(c);
+  const lbl=document.createElement("div"); lbl.className="lbl";
+  lbl.innerHTML=`<b>${label}</b><br>${sub}`;
+  wrap.append(holder,lbl);
+  row.appendChild(wrap);
+}
+
+$("btnExportIcon").addEventListener("click", async()=>{
+  const files=[];
+  if(ICON.master){
+    const hiC=document.createElement("canvas"); hiC.width=hiC.height=512;
+    drawContain(hiC.getContext("2d"), ICON.master, 0,0,512,512);
+    files.push({name:"play_store_icon_512.png", blob:await toBlob(hiC,"image/png")});
+  }
+  const {fgCanvas,bgCanvas}=buildAdaptiveLayers();
+  files.push({name:"adaptive_foreground_432.png", blob:await toBlob(fgCanvas,"image/png")});
+  files.push({name:"adaptive_background_432.png", blob:await toBlob(bgCanvas,"image/png")});
+
+  if($("includeLegacy").checked){
+    const sizes=[48,72,96,144,192];
+    const src = ICON.master || (()=>{ const c=document.createElement("canvas"); c.width=c.height=432; const x=c.getContext("2d"); x.drawImage(bgCanvas,0,0); x.drawImage(fgCanvas,0,0); return c; })();
+    for(const s of sizes){
+      const c=document.createElement("canvas"); c.width=c.height=s;
+      drawContain(c.getContext("2d"), src, 0,0,s,s);
+      files.push({name:`legacy/ic_launcher_${s}.png`, blob:await toBlob(c,"image/png")});
+    }
+  }
+  await exportFiles("app_icon", files);
+});
+
+/* ============================== FEATURE GRAPHIC TAB ============================== */
+const FEATURE = { img:null, zoom:1, panX:0.5, panY:0.5 };
+const fgCanvas=$("fgCanvas"), fgCtx=fgCanvas.getContext("2d");
+const fgViewport=$("fgViewport");
+
+setupDropzone($("featureDrop"), async files=>{
+  FEATURE.img=await loadImageFile(files[0]);
+  FEATURE.zoom=1; FEATURE.panX=0.5; FEATURE.panY=0.5;
+  $("fgZoom").value=100;
+  $("featureCropCard").style.display="block";
+  $("btnExportFeature").disabled=false;
+  resizeFgCanvas(); drawFeatureCrop();
+}, false);
+$("featureDrop")._input=$("featureInput");
+$("featureInput").addEventListener("change",async e=>{
+  if(!e.target.files[0]) return;
+  FEATURE.img=await loadImageFile(e.target.files[0]);
+  FEATURE.zoom=1; FEATURE.panX=0.5; FEATURE.panY=0.5;
+  $("fgZoom").value=100;
+  $("featureCropCard").style.display="block";
+  $("btnExportFeature").disabled=false;
+  resizeFgCanvas(); drawFeatureCrop();
+  e.target.value="";
+});
+
+function resizeFgCanvas(){
+  const DPR=window.devicePixelRatio||1;
+  const r=fgViewport.getBoundingClientRect();
+  fgCanvas.width=Math.round(r.width*DPR); fgCanvas.height=Math.round(r.height*DPR);
+  fgCtx.setTransform(DPR,0,0,DPR,0,0);
+}
+new ResizeObserver(()=>{ resizeFgCanvas(); drawFeatureCrop(); }).observe(fgViewport);
+
+function drawFeatureCrop(){
+  if(!FEATURE.img) return;
+  const DPR=window.devicePixelRatio||1;
+  const W=fgCanvas.width/DPR, H=fgCanvas.height/DPR;
+  fgCtx.clearRect(0,0,W,H);
+  const img=FEATURE.img;
+  const baseScale=Math.max(W/img.width, H/img.height); // cover
+  const scale=baseScale*FEATURE.zoom;
+  const dw=img.width*scale, dh=img.height*scale;
+  const dx = W/2 - dw*FEATURE.panX;
+  const dy = H/2 - dh*FEATURE.panY;
+  fgCtx.fillStyle="#000"; fgCtx.fillRect(0,0,W,H);
+  fgCtx.drawImage(img, dx,dy,dw,dh);
+}
+let fgDrag=null;
+fgViewport.addEventListener("pointerdown",e=>{
+  if(!FEATURE.img) return;
+  fgViewport.setPointerCapture(e.pointerId);
+  fgViewport.classList.add("dragging");
+  fgDrag={sx:e.offsetX, sy:e.offsetY, panX:FEATURE.panX, panY:FEATURE.panY};
+});
+fgViewport.addEventListener("pointermove",e=>{
+  if(!fgDrag) return;
+  const r=fgViewport.getBoundingClientRect();
+  const img=FEATURE.img;
+  const baseScale=Math.max(r.width/img.width, r.height/img.height);
+  const scale=baseScale*FEATURE.zoom;
+  const dw=img.width*scale, dh=img.height*scale;
+  const ddx=(e.offsetX-fgDrag.sx), ddy=(e.offsetY-fgDrag.sy);
+  FEATURE.panX = clamp(fgDrag.panX - ddx/dw, 0, 1);
+  FEATURE.panY = clamp(fgDrag.panY - ddy/dh, 0, 1);
+  drawFeatureCrop();
+});
+window.addEventListener("pointerup",()=>{ fgDrag=null; fgViewport.classList.remove("dragging"); });
+$("fgZoom").addEventListener("input",()=>{ FEATURE.zoom=+$("fgZoom").value/100; drawFeatureCrop(); });
+
+$("btnExportFeature").addEventListener("click", async()=>{
+  if(!FEATURE.img) return;
+  const OUT_W=1024, OUT_H=500;
+  const out=document.createElement("canvas"); out.width=OUT_W; out.height=OUT_H;
+  const octx=out.getContext("2d");
+  const img=FEATURE.img;
+  const baseScale=Math.max(OUT_W/img.width, OUT_H/img.height);
+  const scale=baseScale*FEATURE.zoom;
+  const dw=img.width*scale, dh=img.height*scale;
+  const dx = OUT_W/2 - dw*FEATURE.panX;
+  const dy = OUT_H/2 - dh*FEATURE.panY;
+  octx.fillStyle="#000"; octx.fillRect(0,0,OUT_W,OUT_H);
+  octx.drawImage(img, dx,dy,dw,dh);
+  const blob=await toBlob(out,"image/png");
+  await exportFiles("feature_graphic", [{name:"feature_graphic_1024x500.png", blob}]);
+});
+
+/* ============================== SCREENSHOTS TAB ============================== */
+const SHOTS = { items: [] }; // {name, canvas, w, h, status, reason}
+let shotId=1;
+
+function validateShot(w,h){
+  const shortSide=Math.min(w,h), longSide=Math.max(w,h);
+  if(shortSide<320) return {ok:false, reason:`shorter side ${shortSide}px is below the 320px minimum`};
+  if(longSide>3840) return {ok:false, reason:`longer side ${longSide}px exceeds the 3840px maximum`};
+  if(longSide/shortSide>2) return {ok:false, reason:`aspect ratio ${(longSide/shortSide).toFixed(2)}:1 exceeds the 2:1 limit`};
+  return {ok:true, reason:"meets Google Play's requirements"};
+}
+
+setupDropzone($("shotsDrop"), async files=>{ await addShots(files); }, true);
+$("shotsDrop")._input=$("shotsInput");
+$("shotsInput").addEventListener("change",async e=>{ await addShots([...e.target.files]); e.target.value=""; });
+
+async function addShots(files){
+  for(const f of files){
+    try{
+      const c=await loadImageFile(f);
+      const v=validateShot(c.width,c.height);
+      SHOTS.items.push({ id:shotId++, name:f.name.replace(/\.[^.]+$/,""), canvas:c, w:c.width, h:c.height, ok:v.ok, reason:v.reason });
+    }catch(e){ console.warn(e); }
+  }
+  renderShots();
+}
+function renderShots(){
+  $("shotsEmpty").style.display = SHOTS.items.length ? "none":"block";
+  $("shotsCount").textContent = SHOTS.items.length ? `(${SHOTS.items.length})` : "";
+  $("btnExportShots").disabled = SHOTS.items.length===0;
+  const grid=$("shotGrid"); grid.innerHTML="";
+  for(const s of SHOTS.items){
+    const card=document.createElement("div"); card.className="shotCard";
+    const img=document.createElement("img"); img.src=s.canvas.toDataURL();
+    const nm=document.createElement("div"); nm.className="nm"; nm.textContent=s.name;
+    const dims=document.createElement("div"); dims.style.cssText="color:var(--faint);font-size:10.5px"; dims.textContent=`${s.w}×${s.h}`;
+    const status=document.createElement("div"); status.className="status "+(s.ok?"ok":"bad");
+    status.textContent=(s.ok?"✓ ":"⚠ ")+s.reason;
+    const del=document.createElement("button"); del.className="del"; del.textContent="Remove";
+    del.addEventListener("click",()=>{ SHOTS.items=SHOTS.items.filter(x=>x.id!==s.id); renderShots(); });
+    card.append(img,nm,dims,status,del);
+    grid.appendChild(card);
+  }
+}
+
+function fixShot(s){
+  // three independent failure modes, fixed in the right order:
+  // 1) ratio too extreme (>2:1) -> pad the short side outward (letterbox),
+  //    which preserves every original pixel instead of cropping anything
+  // 2) short side under the 320px minimum -> scale up
+  // 3) long side over the 3840px maximum -> scale down
+  const isPortrait = s.h > s.w;
+  let shortSide = Math.min(s.w, s.h), longSide = Math.max(s.w, s.h);
+  let padShort = false;
+
+  const minShortForRatio = Math.ceil(longSide/2);
+  if (shortSide < minShortForRatio) { shortSide = minShortForRatio; padShort = true; }
+
+  let scale = 1;
+  if (shortSide < 320) scale = Math.max(scale, 320/shortSide);
+  if (longSide*scale > 3840) scale = Math.min(scale, 3840/longSide);
+
+  const finalShort = Math.round(shortSide*scale), finalLong = Math.round(longSide*scale);
+  const outW = isPortrait ? finalShort : finalLong;
+  const outH = isPortrait ? finalLong : finalShort;
+
+  const c=document.createElement("canvas"); c.width=outW; c.height=outH;
+  const ctx=c.getContext("2d");
+  if (padShort){
+    // sample a background color from the source's own edge instead of
+    // hard-coding black, so the letterbox blends in better
+    ctx.fillStyle = sampleEdgeColor(s.canvas);
+    ctx.fillRect(0,0,outW,outH);
+    const origLong = Math.max(s.w,s.h)*scale, origShort = Math.min(s.w,s.h)*scale;
+    const ow = isPortrait ? origShort : origLong, oh = isPortrait ? origLong : origShort;
+    ctx.drawImage(s.canvas, (outW-ow)/2, (outH-oh)/2, ow, oh);
+  } else {
+    ctx.drawImage(s.canvas, 0,0, outW, outH);
+  }
+  return c;
+}
+function sampleEdgeColor(canvas){
+  const x=canvas.getContext("2d");
+  const d=x.getImageData(0,0,1,1).data;
+  return `rgb(${d[0]},${d[1]},${d[2]})`;
+}
+
+$("btnExportShots").addEventListener("click", async()=>{
+  const autoFix=$("autoFixShots").checked;
+  const files=[];
+  let i=1;
+  for(const s of SHOTS.items){
+    const useCanvas = (!s.ok && autoFix) ? fixShot(s) : s.canvas;
+    const blob=await toBlob(useCanvas,"image/png");
+    files.push({name:`screenshot_${String(i).padStart(2,"0")}.png`, blob});
+    i++;
+  }
+  await exportFiles("screenshots", files);
+});
+
+/* ============================== TEXT LIMITS TAB ============================== */
+function wireCounter(inputId, counterId, max){
+  const el=$(inputId), cEl=$(counterId);
+  const update=()=>{
+    const n=el.value.length;
+    cEl.textContent=`${n} / ${max}`;
+    cEl.className="charCount "+(n<=max?"ok":"bad");
+  };
+  el.addEventListener("input",update);
+  update();
+}
+wireCounter("txTitle","cTitle",30);
+wireCounter("txShort","cShort",80);
+wireCounter("txFull","cFull",4000);
+
+/* ============================== help overlay ============================== */
+$("btnHelp").addEventListener("click",()=>{ $("helpOverlay").style.display="flex"; });
+$("helpClose").addEventListener("click",()=>{ $("helpOverlay").style.display="none"; });
+$("helpOverlay").addEventListener("click",e=>{ if(e.target.id==="helpOverlay") $("helpOverlay").style.display="none"; });
+window.addEventListener("keydown",e=>{
+  const tag=document.activeElement?.tagName;
+  if(tag==="INPUT"||tag==="TEXTAREA") return;
+  if(e.key==="Escape" && $("helpOverlay").style.display==="flex"){ $("helpOverlay").style.display="none"; return; }
+  if(e.key==="?"){ $("helpOverlay").style.display = $("helpOverlay").style.display==="flex" ? "none":"flex"; }
+});
+
+/* ============================== boot ============================== */
+if("serviceWorker" in navigator && location.protocol.startsWith("http")){
+  navigator.serviceWorker.register("sw.js").catch(()=>{});
+}
+</script>
+</body>
+</html>

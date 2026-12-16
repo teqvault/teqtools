@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>TeqFont &mdash; SDF font atlas generator</title>
+<meta name="theme-color" content="#16171b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<script src="jszip.min.js"></script>
+<style>
+:root{
+  --bg:#16171b; --panel:#1f2127; --panel2:#24262e; --edge:#2c2f37;
+  --ink:#d7dae2; --dim:#8b90a0; --faint:#5a5f6e;
+  --cyan:#45c8ff; --amber:#ffb54c; --guide:#54e3a4; --red:#ff7a7a;
+  font-size:13px;
+}
+*{box-sizing:border-box; margin:0; padding:0}
+html,body{height:100%; overflow:hidden}
+body{
+  background:var(--bg); color:var(--ink);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  display:grid; grid-template-rows:auto 1fr auto; user-select:none;
+}
+.mono{font-family:ui-monospace,"Cascadia Code","JetBrains Mono",Menlo,Consolas,monospace}
+
+header{
+  display:flex; align-items:center; gap:6px; padding:6px 10px;
+  background:var(--panel); border-bottom:1px solid var(--edge); flex-wrap:wrap;
+}
+.logo{display:flex; align-items:center; gap:8px; margin-right:6px}
+.logo b{font-size:14px; letter-spacing:.4px}
+.logo span{color:var(--faint); font-size:11px}
+.logo img{width:22px; height:22px; border-radius:5px}
+button{
+  background:transparent; color:var(--ink); border:none; cursor:pointer;
+  padding:6px 10px; font:inherit; display:inline-flex; align-items:center; gap:6px; border-radius:8px;
+}
+button:hover{background:#2d3039}
+button:disabled{opacity:.35; cursor:default}
+button:disabled:hover{background:transparent}
+.btn{background:var(--panel2); border:1px solid var(--edge)}
+.btn.primary{background:var(--cyan); color:#06232f; border:none; font-weight:600}
+.btn.primary:hover{background:#6ad4ff}
+.sep{width:1px; height:22px; background:var(--edge); margin:0 4px}
+.spacer{flex:1}
+kbd{font-family:ui-monospace,monospace; font-size:10px; color:var(--faint); border:1px solid var(--edge); border-radius:4px; padding:0 4px}
+
+main{display:grid; grid-template-columns:1fr 340px; min-height:0}
+#viewportWrap{display:flex; flex-direction:column; min-height:0}
+#atlasViewport{position:relative; flex:1; overflow:hidden; background:#101116; display:flex; align-items:center; justify-content:center; min-height:0}
+#atlasCv{max-width:95%; max-height:95%; image-rendering:pixelated}
+#drop{
+  position:absolute; inset:0; display:flex; flex-direction:column; gap:10px;
+  align-items:center; justify-content:center; color:var(--dim); text-align:center;
+}
+#drop .big{font-size:18px; color:var(--ink)}
+#drop.hide{display:none}
+#drop .hintbox{border:2px dashed var(--edge); border-radius:14px; padding:34px 44px; background:rgba(31,33,39,.6); pointer-events:auto; cursor:pointer}
+
+#previewStrip{
+  border-top:1px solid var(--edge); background:var(--panel); padding:14px 18px;
+  display:none; flex-direction:column; gap:10px;
+}
+#previewStrip.on{display:flex}
+.previewRow{display:flex; align-items:baseline; gap:14px}
+.previewRow .lbl{width:56px; font-size:10px; color:var(--faint); text-transform:uppercase; letter-spacing:1px}
+.previewRow canvas{background:#101116; border-radius:6px; border:1px solid var(--edge)}
+.previewInput{margin-bottom:2px}
+
+aside{background:var(--panel); border-left:1px solid var(--edge); display:flex; flex-direction:column; min-height:0; overflow-y:auto}
+section{border-bottom:1px solid var(--edge); padding:10px 12px}
+section h2{font-size:10px; text-transform:uppercase; letter-spacing:1.2px; color:var(--faint); margin-bottom:8px; font-weight:600}
+.row{display:flex; gap:6px; align-items:center; margin-bottom:6px}
+.row label{color:var(--dim); font-size:11px; min-width:14px}
+input[type=text],input[type=number],select,textarea{
+  background:var(--bg); color:var(--ink); border:1px solid var(--edge); border-radius:6px;
+  padding:5px 7px; font:inherit; width:100%; min-width:0;
+}
+textarea{min-height:56px; resize:vertical; font-family:ui-monospace,monospace; font-size:11px}
+input[type=range]{width:100%; accent-color:var(--cyan)}
+.check{display:flex; align-items:center; gap:6px; color:var(--dim); font-size:12px; cursor:pointer; margin-bottom:6px}
+.empty{color:var(--faint); font-size:12px; padding:6px 2px}
+.dlgNote{color:var(--faint); font-size:10.5px; line-height:1.6; margin:-2px 0 8px 0}
+
+.dropzoneSm{
+  border:2px dashed var(--edge); border-radius:10px; padding:14px 10px; text-align:center;
+  color:var(--faint); font-size:12px; cursor:pointer; margin-bottom:10px;
+}
+.dropzoneSm:hover{border-color:var(--cyan); color:var(--dim)}
+.dropzoneSm .fname{color:var(--ink); font-size:12px}
+
+.statBox{
+  background:var(--panel2); border:1px solid var(--edge); border-radius:8px;
+  padding:10px 12px; font-size:12px; color:var(--dim); display:flex; flex-direction:column; gap:4px;
+}
+.statBox b{color:var(--ink)}
+.statBox .good{color:var(--guide)}
+.statBox .warn{color:var(--amber)}
+
+footer{
+  display:flex; align-items:center; gap:14px; padding:4px 12px;
+  background:var(--panel); border-top:1px solid var(--edge); color:var(--dim); font-size:11px; flex-wrap:wrap;
+}
+footer .mono{color:var(--ink)}
+
+#progOverlay{display:none; position:fixed; inset:0; z-index:200; background:rgba(10,11,14,.94); align-items:center; justify-content:center}
+#progBox{background:var(--panel); border:1px solid var(--edge); border-radius:16px; padding:24px 32px; min-width:320px; text-align:center}
+#progBox .title{font-size:14px; font-weight:600; margin-bottom:14px}
+#progBar{background:var(--bg); border-radius:8px; height:8px; overflow:hidden; margin-bottom:6px}
+#progFill{height:100%; background:var(--cyan); width:0%; transition:width .15s}
+#progText{font-size:11px; color:var(--faint)}
+
+#helpOverlay{display:none; position:fixed; inset:0; z-index:220; background:rgba(10,11,14,.85); align-items:center; justify-content:center}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo"><img src="icon-192.png" alt=""><div><b>TeqFont</b><br><span>SDF font atlas</span></div></div>
+  <div class="sep"></div>
+  <button class="btn" id="btnLoadFont">Load font file<kbd>⌘O</kbd></button>
+  <button class="btn primary" id="btnGenerate" disabled>Generate atlas<kbd>⌘G</kbd></button>
+  <div class="spacer"></div>
+  <button class="btn" id="btnHelp" title="How to use TeqFont (?)">?</button>
+  <button class="btn" id="panelToggle">Panel</button>
+</header>
+
+<main>
+  <div id="viewportWrap">
+    <div id="atlasViewport">
+      <canvas id="atlasCv"></canvas>
+      <div id="drop">
+        <div class="hintbox" id="dropHint">
+          <div class="big">Drop a .ttf / .otf font file here</div>
+          <div>or use <b>Load font file</b> above</div>
+        </div>
+      </div>
+    </div>
+    <div id="previewStrip">
+      <input type="text" class="previewInput mono" id="previewText" value="Forge & Ruin" placeholder="Type sample text…">
+      <div class="previewRow"><span class="lbl">16px</span><canvas id="prev16"></canvas></div>
+      <div class="previewRow"><span class="lbl">48px</span><canvas id="prev48"></canvas></div>
+      <div class="previewRow"><span class="lbl">160px</span><canvas id="prev160"></canvas></div>
+    </div>
+  </div>
+
+  <aside id="panel">
+    <section>
+      <h2>Font source</h2>
+      <div class="dropzoneSm" id="fontDrop">
+        <div id="fontDropLabel">Drop a .ttf/.otf file, or click to browse</div>
+      </div>
+      <input type="file" id="fontInput" accept=".ttf,.otf,.woff,.woff2" hidden>
+    </section>
+
+    <section>
+      <h2>Character set</h2>
+      <div class="row grow">
+        <select id="charsetPreset">
+          <option value="ascii">Basic ASCII (32–126)</option>
+          <option value="latin1">ASCII + Latin-1 accents</option>
+          <option value="digits">Digits &amp; punctuation only</option>
+          <option value="custom">Custom list</option>
+        </select>
+      </div>
+      <textarea id="customChars" style="display:none" placeholder="Paste exact characters to include…"></textarea>
+      <div class="dlgNote" id="charCountNote"></div>
+    </section>
+
+    <section>
+      <h2>SDF settings</h2>
+      <div class="row grow"><label style="min-width:70px">Glyph size</label>
+        <input type="range" id="glyphSize" min="24" max="96" value="48">
+        <span class="mono" id="glyphSizeVal" style="min-width:28px; color:var(--dim)">48px</span>
+      </div>
+      <div class="row grow"><label style="min-width:70px">Spread</label>
+        <input type="range" id="sdfSpread" min="2" max="16" value="6">
+        <span class="mono" id="sdfSpreadVal" style="min-width:28px; color:var(--dim)">6px</span>
+      </div>
+      <div class="dlgNote">Spread is how many pixels of distance field the atlas captures around each glyph edge — wider spread survives more extreme scaling before the edge softens, but uses more atlas space per glyph.</div>
+      <div class="row grow"><label style="min-width:70px">Sheet size</label>
+        <select id="sheetMode">
+          <option value="auto">Auto (tight fit)</option>
+          <option value="512">512 × 512</option>
+          <option value="1024" selected>1024 × 1024</option>
+          <option value="2048">2048 × 2048</option>
+        </select>
+      </div>
+      <div class="row grow"><label style="min-width:70px">Padding</label>
+        <input type="range" id="glyphPadding" min="1" max="12" value="4">
+        <span class="mono" id="glyphPaddingVal" style="min-width:28px; color:var(--dim)">4px</span>
+      </div>
+    </section>
+
+    <section>
+      <h2>Result</h2>
+      <div class="statBox" id="resultBox">Generate an atlas to see stats here.</div>
+    </section>
+
+    <section>
+      <h2>Export</h2>
+      <label class="check"><input type="checkbox" id="includeFnt" checked> Include .fnt (BMFont format — Unity, etc.)</label>
+      <label class="check"><input type="checkbox" id="includeJson" checked> Include .json (rects + metrics)</label>
+      <div class="row" style="margin-top:8px">
+        <button class="btn primary" id="btnExport" disabled>Export atlas → folder/ZIP</button>
+      </div>
+    </section>
+  </aside>
+</main>
+
+<footer>
+  <span>font <span class="mono" id="sFont">—</span></span>
+  <span>glyphs <span class="mono" id="sGlyphs">0</span></span>
+  <span>sheet <span class="mono" id="sSheet">—</span></span>
+  <span class="spacer"></span>
+  <span id="sHint">SDF atlas stays crisp at any scale — try the sample text preview below the atlas after generating</span>
+</footer>
+
+<div id="progOverlay">
+  <div id="progBox">
+    <div class="title" id="progTitle">Generating atlas…</div>
+    <div id="progBar"><div id="progFill"></div></div>
+    <div id="progText">0 / 0</div>
+  </div>
+</div>
+
+<div id="helpOverlay"></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+
+/* ============================== validated distance transform ============================== */
+function edt1d(f, n){
+  const d=new Float64Array(n);
+  const v=new Int32Array(n);
+  const z=new Float64Array(n+1);
+  let k=0;
+  v[0]=0; z[0]=-Infinity; z[1]=Infinity;
+  for(let q=1;q<n;q++){
+    let s=((f[q]+q*q)-(f[v[k]]+v[k]*v[k]))/(2*q-2*v[k]);
+    while(s<=z[k]){ k--; s=((f[q]+q*q)-(f[v[k]]+v[k]*v[k]))/(2*q-2*v[k]); }
+    k++; v[k]=q; z[k]=s; z[k+1]=Infinity;
+  }
+  k=0;
+  for(let q=0;q<n;q++){ while(z[k+1]<q) k++; d[q]=(q-v[k])*(q-v[k])+f[v[k]]; }
+  return d;
+}
+function edt2d(binaryGrid, w, h){
+  const INF=1e20;
+  const f=new Float64Array(w*h);
+  for(let i=0;i<w*h;i++) f[i]=binaryGrid[i]?0:INF;
+  const tmp=new Float64Array(w*h), col=new Float64Array(h);
+  for(let x=0;x<w;x++){ for(let y=0;y<h;y++) col[y]=f[y*w+x]; const d=edt1d(col,h); for(let y=0;y<h;y++) tmp[y*w+x]=d[y]; }
+  const out=new Float64Array(w*h), row=new Float64Array(w);
+  for(let y=0;y<h;y++){ for(let x=0;x<w;x++) row[x]=tmp[y*w+x]; const d=edt1d(row,w); for(let x=0;x<w;x++) out[y*w+x]=d[x]; }
+  return out;
+}
+function signedDistanceField(alphaMask, w, h){
+  const inv=new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++) inv[i]=alphaMask[i]?0:1;
+  const outsideDist2=edt2d(alphaMask,w,h);
+  const insideDist2=edt2d(inv,w,h);
+  const sdf=new Float64Array(w*h);
+  for(let i=0;i<w*h;i++){
+    const dOut=Math.sqrt(outsideDist2[i]);
+    const dIn=Math.sqrt(insideDist2[i]);
+    sdf[i]=alphaMask[i]?dIn:-dOut;
+  }
+  return sdf;
+}
+
+/* ============================== state ============================== */
+const S = { fontFamily:null, fontLoaded:false, glyphs:[], atlas:null, atlasW:0, atlasH:0, lineHeight:0, baseline:0 };
+let fontCounter=0;
+
+/* ============================== font loading ============================== */
+async function loadFontFile(file){
+  const buf=await file.arrayBuffer();
+  const family="TeqFontCustom"+(fontCounter++);
+  const face=new FontFace(family, buf);
+  await face.load();
+  document.fonts.add(face);
+  S.fontFamily=family;
+  S.fontLoaded=true;
+  S.fontName=file.name;
+  $("fontDropLabel").innerHTML=`<span class="fname">${file.name}</span>`;
+  $("dropHint").style.display="none";
+  $("sFont").textContent=file.name;
+  $("btnGenerate").disabled=false;
+}
+$("btnLoadFont").addEventListener("click",()=>$("fontInput").click());
+$("fontInput").addEventListener("change",e=>{ if(e.target.files[0]) loadFontFile(e.target.files[0]); e.target.value=""; });
+$("fontDrop").addEventListener("click",()=>$("fontInput").click());
+$("fontDrop").addEventListener("dragover",e=>e.preventDefault());
+$("fontDrop").addEventListener("drop",e=>{ e.preventDefault(); if(e.dataTransfer.files[0]) loadFontFile(e.dataTransfer.files[0]); });
+$("dropHint").addEventListener("click",()=>$("fontInput").click());
+$("atlasViewport").addEventListener("dragover",e=>e.preventDefault());
+$("atlasViewport").addEventListener("drop",e=>{ e.preventDefault(); if(e.dataTransfer.files[0]) loadFontFile(e.dataTransfer.files[0]); });
+
+/* ============================== character sets ============================== */
+function charListFor(preset){
+  if(preset==="ascii"){
+    const out=[]; for(let c=32;c<=126;c++) out.push(String.fromCharCode(c)); return out;
+  }
+  if(preset==="latin1"){
+    const out=[]; for(let c=32;c<=126;c++) out.push(String.fromCharCode(c));
+    for(let c=0xA1;c<=0xFF;c++) out.push(String.fromCharCode(c));
+    return out;
+  }
+  if(preset==="digits"){
+    return "0123456789.,:;!?%+-/()".split("");
+  }
+  return [...new Set($("customChars").value.split(""))].filter(c=>c.trim()!=="" || c===" ");
+}
+function updateCharCount(){
+  const preset=$("charsetPreset").value;
+  $("customChars").style.display = preset==="custom" ? "block":"none";
+  const n=charListFor(preset).length;
+  $("charCountNote").textContent = `${n} characters will be baked`;
+}
+$("charsetPreset").addEventListener("change",updateCharCount);
+$("customChars").addEventListener("input",updateCharCount);
+
+/* ============================== glyph rasterization ============================== */
+function rasterizeGlyph(ch, family, renderSize, spreadPx){
+  // pad the raster canvas by spreadPx*supersample on every side so the SDF
+  // has room to capture distance beyond the glyph's own ink
+  const pad=spreadPx;
+  const cv=document.createElement("canvas");
+  const measureCv=document.createElement("canvas");
+  const mctx=measureCv.getContext("2d");
+  mctx.font=`${renderSize}px "${family}"`;
+  const m=mctx.measureText(ch);
+  const advance=m.width;
+  const ascent = m.actualBoundingBoxAscent || renderSize*0.8;
+  const descent = m.actualBoundingBoxDescent || renderSize*0.2;
+  const left = m.actualBoundingBoxLeft || 0;
+  const right = m.actualBoundingBoxRight || advance;
+  const glyphW = Math.max(1, Math.ceil(left+right));
+  const glyphH = Math.max(1, Math.ceil(ascent+descent));
+
+  cv.width = glyphW + pad*2;
+  cv.height = glyphH + pad*2;
+  const ctx=cv.getContext("2d");
+  ctx.font=`${renderSize}px "${family}"`;
+  ctx.fillStyle="#fff";
+  ctx.textBaseline="alphabetic";
+  ctx.fillText(ch, pad+left, pad+ascent);
+
+  return { canvas:cv, w:cv.width, h:cv.height, advance, bearingX:-left, bearingY:ascent, glyphW, glyphH };
+}
+
+function computeGlyphSDF(rgCanvas, spreadPx, outSize){
+  const w=rgCanvas.width, h=rgCanvas.height;
+  const ctx=rgCanvas.getContext("2d");
+  const id=ctx.getImageData(0,0,w,h);
+  const mask=new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++) mask[i] = id.data[i*4+3] > 127 ? 1 : 0;
+  const sdf=signedDistanceField(mask,w,h);
+
+  // render to a grayscale canvas at native raster res, then let the browser's
+  // own smooth downsampling reduce it to the final output cell size — valid
+  // here because SDF values vary smoothly, unlike sharp binary alpha
+  const sdfCv=document.createElement("canvas"); sdfCv.width=w; sdfCv.height=h;
+  const sdfCtx=sdfCv.getContext("2d");
+  const outId=sdfCtx.createImageData(w,h);
+  for(let i=0;i<w*h;i++){
+    const v=clamp(sdf[i]/spreadPx, -1, 1); // normalize to [-1,1] over the spread range
+    const byte=Math.round((v*0.5+0.5)*255); // encode as 0..255, 128=edge
+    outId.data[i*4]=byte; outId.data[i*4+1]=byte; outId.data[i*4+2]=byte; outId.data[i*4+3]=255;
+  }
+  sdfCtx.putImageData(outId,0,0);
+
+  const out=document.createElement("canvas"); out.width=outSize.w; out.height=outSize.h;
+  const octx=out.getContext("2d");
+  octx.imageSmoothingEnabled=true; octx.imageSmoothingQuality="high";
+  octx.drawImage(sdfCv, 0,0,w,h, 0,0,outSize.w,outSize.h);
+  return out;
+}
+
+/* ============================== packing (reuses the same shelf strategy as TeqPack) ============================== */
+function packShelves(items, maxW, maxH, padding){
+  const sorted=[...items].sort((a,b)=> b.h-a.h);
+  const sheets=[];
+  let sheet={items:[]};
+  let shelfY=padding, shelfH=0, cursorX=padding;
+  function commitSheet(){ if(sheet.items.length) sheets.push(sheet); sheet={items:[]}; shelfY=padding; shelfH=0; cursorX=padding; }
+  const skipped=[];
+  for(const it of sorted){
+    if(it.w>maxW-padding*2 || it.h>maxH-padding*2){ skipped.push(it); continue; }
+    if(cursorX+it.w > maxW-padding){ shelfY+=shelfH+padding; shelfH=0; cursorX=padding; }
+    if(shelfY+it.h > maxH-padding){ commitSheet(); }
+    sheet.items.push({...it, x:cursorX, y:shelfY});
+    cursorX+=it.w+padding; shelfH=Math.max(shelfH,it.h);
+  }
+  if(sheet.items.length) sheets.push(sheet);
+  for(const s of sheets){
+    let mx=0,my=0;
+    for(const it of s.items){ mx=Math.max(mx,it.x+it.w); my=Math.max(my,it.y+it.h); }
+    s.usedW=mx+padding; s.usedH=my+padding;
+  }
+  return {sheets, skipped};
+}
+
+/* ============================== generation ============================== */
+async function generateAtlas(){
+  if(!S.fontLoaded) return;
+  const chars=charListFor($("charsetPreset").value);
+  if(!chars.length){ alert("No characters selected."); return; }
+
+  const renderSize=+$("glyphSize").value;
+  const spread=+$("sdfSpread").value;
+  const padding=+$("glyphPadding").value;
+  const mode=$("sheetMode").value;
+  const CELL_SCALE=0.5; // output SDF cell is stored smaller than the raster (common practice — the spread carries the resolution)
+  const cellSize=v=>Math.max(4, Math.round(v*CELL_SCALE));
+
+  $("progOverlay").style.display="flex";
+  $("progTitle").textContent="Rasterizing glyphs…";
+  $("progFill").style.width="0%"; $("progText").textContent=`0 / ${chars.length}`;
+  await new Promise(r=>requestAnimationFrame(r));
+
+  const packItems=[];
+  let maxLineHeight=0;
+  for(let i=0;i<chars.length;i++){
+    const ch=chars[i];
+    const rg=rasterizeGlyph(ch, S.fontFamily, renderSize, spread);
+    maxLineHeight=Math.max(maxLineHeight, rg.bearingY + (rg.h-rg.bearingY));
+    const outW=cellSize(rg.w), outH=cellSize(rg.h);
+    const sdfCanvas=computeGlyphSDF(rg.canvas, spread, {w:outW,h:outH});
+    packItems.push({
+      id:i, ch, canvas:sdfCanvas, w:outW, h:outH,
+      advance:rg.advance*CELL_SCALE, bearingX:rg.bearingX*CELL_SCALE, bearingY:rg.bearingY*CELL_SCALE,
+      padPx:spread*CELL_SCALE
+    });
+    if(i%8===0){
+      $("progFill").style.width=Math.round((i+1)/chars.length*60)+"%";
+      $("progText").textContent=`${i+1} / ${chars.length}`;
+      await new Promise(r=>requestAnimationFrame(r));
+    }
+  }
+
+  $("progTitle").textContent="Packing atlas…";
+  let maxW,maxH;
+  if(mode==="auto"){
+    let totalArea=0; for(const p of packItems) totalArea+=p.w*p.h;
+    maxW=Math.max(64, Math.ceil(Math.sqrt(totalArea*1.4)));
+    maxH=16384;
+  } else { maxW=maxH=+mode; }
+
+  const {sheets, skipped}=packShelves(packItems, maxW, maxH, padding);
+  if(skipped.length){
+    alert(`${skipped.length} glyph(s) were too large for the chosen sheet size — try Auto or a larger fixed size.`);
+  }
+  const sheet=sheets[0]; // font atlases are conventionally single-page; warn if more needed
+  if(sheets.length>1){
+    alert(`This character set needed ${sheets.length} sheets at the chosen size. Only the first page will be exported — increase sheet size or trim the character set.`);
+  }
+  const outW = mode==="auto" ? sheet.usedW : maxW;
+  const outH = mode==="auto" ? sheet.usedH : maxH;
+
+  const atlasCanvas=document.createElement("canvas"); atlasCanvas.width=outW; atlasCanvas.height=outH;
+  const actx=atlasCanvas.getContext("2d");
+  actx.fillStyle="#000"; actx.fillRect(0,0,outW,outH); // 0 = fully outside, matches SDF encoding
+  const placed=[];
+  for(const it of sheet.items){
+    actx.drawImage(it.canvas, it.x, it.y);
+    placed.push({
+      ch:it.ch, x:it.x, y:it.y, w:it.w, h:it.h,
+      advance:it.advance, bearingX:it.bearingX, bearingY:it.bearingY
+    });
+  }
+
+  S.atlas=atlasCanvas; S.atlasW=outW; S.atlasH=outH; S.glyphs=placed;
+  S.lineHeight=maxLineHeight*CELL_SCALE; S.spread=spread*CELL_SCALE; S.renderSize=renderSize*CELL_SCALE;
+
+  $("progOverlay").style.display="none";
+  $("sGlyphs").textContent=placed.length;
+  $("sSheet").textContent=`${outW}×${outH}`;
+  $("btnExport").disabled=false;
+  $("previewStrip").classList.add("on");
+  drawAtlasPreview();
+  refreshResult();
+  renderSamplePreviews();
+}
+$("btnGenerate").addEventListener("click",generateAtlas);
+
+function refreshResult(){
+  const box=$("resultBox");
+  const totalInk=S.glyphs.length;
+  box.innerHTML=`
+    <div><b>${S.atlasW}×${S.atlasH}</b> atlas, <b>${totalInk}</b> glyphs</div>
+    <div class="mono">Spread ${S.spread.toFixed(1)}px &middot; line height ${S.lineHeight.toFixed(1)}px</div>
+    <div class="good">Single-channel SDF — crisp at any render scale</div>
+  `;
+}
+
+/* ============================== atlas preview ============================== */
+function drawAtlasPreview(){
+  const cv=$("atlasCv");
+  cv.width=S.atlasW; cv.height=S.atlasH;
+  const ctx=cv.getContext("2d");
+  ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(S.atlas,0,0);
+}
+
+/* ============================== SDF sample-text rendering (proves the payoff) ============================== */
+function renderSDFText(text, sizePx, targetCanvas){
+  const scale = sizePx / S.renderSize;
+  const ctx=targetCanvas.getContext("2d");
+  let cursorX=6, cursorY=sizePx*0.8;
+  const glyphMap=new Map(S.glyphs.map(g=>[g.ch,g]));
+  let maxX=6;
+  // pass 1: measure
+  for(const ch of text){
+    const g=glyphMap.get(ch);
+    if(ch===" "){ cursorX += S.renderSize*0.28*scale; continue; }
+    if(!g) continue;
+    cursorX += g.advance*scale;
+  }
+  maxX=Math.max(cursorX+20, 40);
+  targetCanvas.width=Math.ceil(maxX);
+  targetCanvas.height=Math.ceil(sizePx*1.4);
+  const octx=targetCanvas.getContext("2d");
+  octx.imageSmoothingEnabled=true;
+
+  cursorX=6;
+  for(const ch of text){
+    const g=glyphMap.get(ch);
+    if(ch===" "){ cursorX += S.renderSize*0.28*scale; continue; }
+    if(!g) continue;
+    const dw=g.w*scale, dh=g.h*scale;
+    const dx=cursorX + g.bearingX*scale;
+    const dy=cursorY - g.bearingY*scale;
+    // sample the SDF cell, threshold with smoothstep for crisp antialiased edges
+    drawSDFGlyph(octx, g, dx, dy, dw, dh);
+    cursorX += g.advance*scale;
+  }
+}
+function drawSDFGlyph(ctx, g, dx, dy, dw, dh){
+  // draw the raw SDF cell scaled up, then threshold it pixel-by-pixel —
+  // this is the CPU equivalent of what a GPU shader does with the same atlas
+  const tmp=document.createElement("canvas"); tmp.width=Math.max(1,Math.round(dw)); tmp.height=Math.max(1,Math.round(dh));
+  const tctx=tmp.getContext("2d");
+  tctx.imageSmoothingEnabled=true; tctx.imageSmoothingQuality="high";
+  tctx.drawImage(S.atlas, g.x,g.y,g.w,g.h, 0,0,tmp.width,tmp.height);
+  const id=tctx.getImageData(0,0,tmp.width,tmp.height);
+  const data=id.data;
+  const edge=0.5, aa=1.5/Math.max(dw,dh)*S.spread*2; // antialias band width scales with render size
+  for(let i=0;i<data.length;i+=4){
+    const v=data[i]/255; // 0..1, 0.5 = glyph edge
+    const alpha=clamp((v-edge)/Math.max(0.02,aa)+0.5, 0, 1);
+    data[i]=255; data[i+1]=255; data[i+2]=255; data[i+3]=Math.round(alpha*255);
+  }
+  tctx.putImageData(id,0,0);
+  ctx.drawImage(tmp, dx, dy);
+}
+
+function renderSamplePreviews(){
+  const text=$("previewText").value || "Sample";
+  for(const [id,size] of [["prev16",16],["prev48",48],["prev160",160]]){
+    renderSDFText(text, size, $(id));
+  }
+}
+$("previewText").addEventListener("input",()=>{ if(S.atlas) renderSamplePreviews(); });
+
+/* ============================== export ============================== */
+const FOLDER_OK="showDirectoryPicker" in window;
+async function toBlob(canvas){ return new Promise(res=>canvas.toBlob(b=>res(b),"image/png")); }
+function safeName(s){ return (s||"font").replace(/[^\w.\- ]+/g,"_").trim()||"font"; }
+function dl(blob,name){
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+async function writeToDir(root,path,blob){
+  const parts=path.split("/").filter(Boolean);
+  let dir=root;
+  for(let i=0;i<parts.length-1;i++) dir=await dir.getDirectoryHandle(parts[i],{create:true});
+  const fh=await dir.getFileHandle(parts[parts.length-1],{create:true});
+  const w=await fh.createWritable(); await w.write(blob); await w.close();
+}
+async function exportFiles(destFolderName, files){
+  if(FOLDER_OK){
+    let root;
+    try{ root=await showDirectoryPicker({mode:"readwrite"}); }catch(e){ return; }
+    try{
+      root=await root.getDirectoryHandle(destFolderName,{create:true});
+      for(const f of files) await writeToDir(root, f.name, f.blob);
+      alert(`Saved ${files.length} file(s) to /${destFolderName}`);
+    }catch(e){ alert("Export failed: "+(e.message||e)); }
+    return;
+  }
+  const zip=new JSZip();
+  for(const f of files) zip.file(f.name, f.blob);
+  const out=await zip.generateAsync({type:"blob"});
+  dl(out, destFolderName+".zip");
+}
+
+function buildFnt(fontName, atlasFile){
+  const lines=[];
+  lines.push(`info face="${fontName}" size=${Math.round(S.renderSize)} bold=0 italic=0 charset="" unicode=1 stretchH=100 smooth=1 aa=1 padding=0,0,0,0 spacing=1,1`);
+  lines.push(`common lineHeight=${Math.round(S.lineHeight)} base=${Math.round(S.lineHeight*0.8)} scaleW=${S.atlasW} scaleH=${S.atlasH} pages=1 packed=0`);
+  lines.push(`page id=0 file="${atlasFile}"`);
+  lines.push(`chars count=${S.glyphs.length}`);
+  for(const g of S.glyphs){
+    const id=g.ch.charCodeAt(0);
+    lines.push(`char id=${id} x=${Math.round(g.x)} y=${Math.round(g.y)} width=${Math.round(g.w)} height=${Math.round(g.h)} xoffset=${Math.round(g.bearingX)} yoffset=${Math.round(-g.bearingY)} xadvance=${Math.round(g.advance)} page=0 chnl=15`);
+  }
+  return lines.join("\n");
+}
+function buildJson(atlasFile){
+  return JSON.stringify({
+    atlas: atlasFile, width:S.atlasW, height:S.atlasH,
+    lineHeight:S.lineHeight, spread:S.spread, sdfEncoding:"0-255, 128=edge, distance range = ±spread px",
+    glyphs: S.glyphs.map(g=>({
+      char:g.ch, x:g.x, y:g.y, w:g.w, h:g.h, advance:g.advance, bearingX:g.bearingX, bearingY:g.bearingY
+    }))
+  }, null, 2);
+}
+
+$("btnExport").addEventListener("click", async()=>{
+  if(!S.atlas) return;
+  const name=safeName((S.fontName||"font").replace(/\.[^.]+$/,""));
+  const atlasFile=name+"_sdf.png";
+  const files=[{name:atlasFile, blob:await toBlob(S.atlas)}];
+  if($("includeFnt").checked) files.push({name:name+".fnt", blob:new Blob([buildFnt(name,atlasFile)],{type:"text/plain"})});
+  if($("includeJson").checked) files.push({name:name+".json", blob:new Blob([buildJson(atlasFile)],{type:"application/json"})});
+  await exportFiles(name+"_sdf_atlas", files);
+});
+
+/* ============================== help overlay ============================== */
+$("helpOverlay").innerHTML = `
+  <div style="background:var(--panel); border:1px solid var(--edge); border-radius:16px; padding:26px 30px; max-width:620px; width:92%; max-height:85vh; overflow-y:auto">
+    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:16px">
+      <div style="font-size:16px; font-weight:700">How to use TeqFont</div>
+      <button id="helpClose" style="background:transparent; border:none; color:var(--dim); font-size:20px; cursor:pointer; padding:2px 8px">✕</button>
+    </div>
+    <h3 style="font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--faint); margin-bottom:8px">What this actually does</h3>
+    <p style="color:var(--dim); font-size:12.5px; line-height:1.8; margin-bottom:14px">
+      A plain bitmap font is only crisp at the exact size it was baked. TeqFont bakes a
+      <b style="color:var(--ink)">signed distance field</b> instead — each pixel stores how far it is from the glyph's
+      edge, not just whether it's "on." An engine can redraw a perfectly sharp edge from that at
+      <i>any</i> render scale, which is why the sample-text preview below the atlas looks crisp at
+      16px, 48px, and 160px from the exact same texture.
+    </p>
+    <h3 style="font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--faint); margin-bottom:8px">Quick workflow</h3>
+    <ol style="margin:0 0 18px 18px; color:var(--dim); font-size:12.5px; line-height:1.9">
+      <li>Load a .ttf/.otf/.woff font file.</li>
+      <li>Pick a character set — Basic ASCII covers most game UI text; add a custom list for special symbols.</li>
+      <li>Generate. The sample text preview appears under the atlas — try changing the text to your actual UI copy.</li>
+      <li>Export — PNG atlas plus a <span class="mono">.fnt</span> (BMFont format, which Unity and most engines already know how to import) and/or a plain JSON.</li>
+    </ol>
+    <h3 style="font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--faint); margin-bottom:8px">Settings</h3>
+    <ul style="margin:0 0 18px 18px; color:var(--dim); font-size:12.5px; line-height:1.9">
+      <li><b style="color:var(--ink)">Spread</b> — how many pixels of distance field surround each glyph edge. Wider spread survives more extreme scaling before edges soften, at the cost of atlas space per glyph.</li>
+      <li><b style="color:var(--ink)">Glyph size</b> — the resolution glyphs are rasterized at before the distance field is computed. Higher gives a more accurate field, especially for fine serif detail.</li>
+    </ul>
+    <h3 style="font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--faint); margin-bottom:8px">Honest limits</h3>
+    <ul style="margin:0 0 4px 18px; color:var(--dim); font-size:12.5px; line-height:1.9">
+      <li>This is single-channel SDF, not MSDF (multi-channel). It's a genuine, proven technique for scale-flexible text — but very sharp corners on serif fonts can round off slightly at extreme zoom. Full MSDF fixes that, but needs the font's actual vector outline data, not just a rasterized image — out of scope here.</li>
+      <li>Font atlases are conventionally single-page — a character set too large for the chosen sheet size will warn you rather than silently spill onto extra pages.</li>
+    </ul>
+  </div>
+`;
+$("btnHelp").addEventListener("click",()=>{ $("helpOverlay").style.display="flex"; });
+document.addEventListener("click",e=>{
+  if(e.target.id==="helpClose"){ $("helpOverlay").style.display="none"; }
+  if(e.target.id==="helpOverlay"){ $("helpOverlay").style.display="none"; }
+});
+
+/* ============================== misc ============================== */
+$("panelToggle").addEventListener("click",()=>$("panel").classList.toggle("open"));
+$("glyphSize").addEventListener("input",()=>$("glyphSizeVal").textContent=$("glyphSize").value+"px");
+$("sdfSpread").addEventListener("input",()=>$("sdfSpreadVal").textContent=$("sdfSpread").value+"px");
+$("glyphPadding").addEventListener("input",()=>$("glyphPaddingVal").textContent=$("glyphPadding").value+"px");
+window.addEventListener("keydown",e=>{
+  const tag=document.activeElement?.tagName;
+  if(tag==="INPUT"||tag==="TEXTAREA") return;
+  if(e.key==="Escape" && $("helpOverlay").style.display==="flex"){ $("helpOverlay").style.display="none"; return; }
+  if(e.key==="?"){ $("helpOverlay").style.display = $("helpOverlay").style.display==="flex" ? "none":"flex"; return; }
+  const mod=e.ctrlKey||e.metaKey;
+  if(mod && e.key.toLowerCase()==="o"){ e.preventDefault(); $("fontInput").click(); return; }
+  if(mod && e.key.toLowerCase()==="g"){ e.preventDefault(); if(!$("btnGenerate").disabled) generateAtlas(); return; }
+});
+
+/* ============================== boot ============================== */
+updateCharCount();
+if("serviceWorker" in navigator && location.protocol.startsWith("http")){
+  navigator.serviceWorker.register("sw.js").catch(()=>{});
+}
+</script>
+</body>
+</html>
+
