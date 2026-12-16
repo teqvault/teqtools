@@ -45,7 +45,13 @@ function registerAppProtocol() {
   protocol.handle('app', (request) => {
     const { pathname } = new URL(request.url)
     const relPath = decodeURIComponent(pathname === '/' || pathname === '' ? '/index.html' : pathname)
-    const filePath = path.join(__dirname, '../dist', relPath)
+    const distRoot = path.resolve(__dirname, '../dist')
+    const filePath = path.resolve(distRoot, '.' + path.sep + relPath)
+    // Decoding after URL parsing can reintroduce "../" (e.g. %2e%2e%2f) —
+    // never serve anything outside dist/.
+    if (filePath !== distRoot && !filePath.startsWith(distRoot + path.sep)) {
+      return new Response('Forbidden', { status: 403 })
+    }
     return net.fetch(url.pathToFileURL(filePath).toString())
   })
 }
@@ -144,8 +150,21 @@ function createWindow() {
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
-      enableRemoteModule: false,
+      nodeIntegration: false,
+      sandbox: true, // preload only uses contextBridge/ipcRenderer, which sandboxed preloads allow
     },
+  })
+
+  // Never let the IDE window itself navigate away or spawn windows: anything
+  // that loaded there would inherit the preload's file/terminal/git API.
+  // External links open in the user's browser instead.
+  const isAppUrl = (u) => u.startsWith('app://') || (isDev && u.startsWith('http://localhost:5173'))
+  mainWindow.webContents.setWindowOpenHandler(({ url: target }) => {
+    if (/^https?:\/\//i.test(target)) require('electron').shell.openExternal(target)
+    return { action: 'deny' }
+  })
+  mainWindow.webContents.on('will-navigate', (event, target) => {
+    if (!isAppUrl(target)) event.preventDefault()
   })
 
   const startUrl = isDev ? 'http://localhost:5173' : 'app://-/index.html'
@@ -318,6 +337,32 @@ async function fetchWithTimeout(url, options, timeoutMs = AI_REQUEST_TIMEOUT_MS)
   }
 }
 
+// Reads a provider response and throws a useful error on non-2xx. Before
+// this, a body-less error (e.g. HTTP 410 from a retired model) surfaced as
+// just the bare status text ("API error: Gone"), with no status code and
+// no hint what to do. Now includes the HTTP status, whatever message the
+// provider sent, and a hint for the two common causes.
+async function parseProviderResponse(response) {
+  const raw = await response.text().catch(() => '')
+  let data = null
+  try { data = JSON.parse(raw) } catch { /* non-JSON body */ }
+  if (!response.ok) {
+    const msg =
+      (typeof data?.error === 'string' ? data.error : data?.error?.message) ||
+      data?.message || data?.detail || raw.slice(0, 300) || response.statusText
+    let hint = ''
+    if (response.status === 404 || response.status === 410) {
+      hint = ' — the selected model was probably retired or renamed. Pick a different model in Settings.'
+    } else if (response.status === 401 || response.status === 403) {
+      hint = ' — check the API key (and billing, for providers that require it).'
+    } else if (response.status === 429) {
+      hint = ' — rate limit or quota reached. Wait a bit or switch provider/model.'
+    }
+    throw new Error(`HTTP ${response.status}: ${msg}${hint}`)
+  }
+  return data
+}
+
 async function callAnthropic(apiKey, messages, systemPrompt, model) {
   const response = await fetchWithTimeout('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -333,8 +378,7 @@ async function callAnthropic(apiKey, messages, systemPrompt, model) {
       messages,
     }),
   })
-  const data = await response.json().catch(() => null)
-  if (!response.ok) throw new Error(data?.error?.message || response.statusText)
+  const data = await parseProviderResponse(response)
   return data.content[0].text
 }
 
@@ -348,15 +392,14 @@ async function callGemini(apiKey, messages, systemPrompt, model) {
   const body = { contents }
   if (systemPrompt) body.systemInstruction = { parts: [{ text: systemPrompt }] }
   const response = await fetchWithTimeout(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model || 'gemini-3.6-flash'}:generateContent?key=${apiKey}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${model || 'gemini-3.6-flash'}:generateContent`,
     {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify(body),
     }
   )
-  const data = await response.json().catch(() => null)
-  if (!response.ok) throw new Error(data?.error?.message || response.statusText)
+  const data = await parseProviderResponse(response)
   return data.candidates?.[0]?.content?.parts?.[0]?.text || '(empty response)'
 }
 
@@ -370,8 +413,7 @@ async function callOpenAICompatible(baseUrl, model, apiKey, messages, systemProm
     },
     body: JSON.stringify({ model, messages: fullMessages }),
   })
-  const data = await response.json().catch(() => null)
-  if (!response.ok) throw new Error(data?.error?.message || response.statusText)
+  const data = await parseProviderResponse(response)
   return data.choices?.[0]?.message?.content || '(empty response)'
 }
 
@@ -414,7 +456,7 @@ ipcMain.handle('ai:send-message', async (event, { provider, apiKey, messages, sy
         return {
           text: await callOpenAICompatible(
             'https://integrate.api.nvidia.com/v1/chat/completions',
-            model || 'deepseek-ai/deepseek-v4-flash-0731',
+            model || 'z-ai/glm-5.3-flash',
             apiKey,
             messages,
             systemPrompt
@@ -575,12 +617,15 @@ ipcMain.handle('terminal:run', async (event, { command, cwd }) => {
     child.stderr.on('data', (chunk) => {
       if (!event.sender.isDestroyed()) event.sender.send('terminal:data', chunk.toString())
     })
+    // Only clear runningProc if it's still THIS child — after a kill the old
+    // process's late 'close' event used to null out a newer command's slot,
+    // letting two commands run at once.
     child.on('error', (err) => {
-      runningProc = null
+      if (runningProc === child) runningProc = null
       resolve({ code: 1, error: err.message })
     })
     child.on('close', (code) => {
-      runningProc = null
+      if (runningProc === child) runningProc = null
       resolve({ code })
     })
   })
@@ -588,8 +633,15 @@ ipcMain.handle('terminal:run', async (event, { command, cwd }) => {
 
 ipcMain.handle('terminal:kill', async () => {
   if (!runningProc) return false
-  runningProc.kill()
-  runningProc = null
+  const child = runningProc
+  if (process.platform === 'win32' && child.pid) {
+    // child.kill() on Windows only ends cmd.exe, leaving whatever it started
+    // (npm run dev, node servers…) running. taskkill /T ends the whole tree.
+    spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true })
+  } else {
+    child.kill()
+  }
+  // runningProc is cleared by the child's own 'close' handler.
   return true
 })
 
@@ -668,6 +720,127 @@ ipcMain.handle('python-repl:stop', async () => {
   replProc.kill()
   replProc = null
   return true
+})
+
+// ── "Run" for scripts (output shown in the Preview pane) ──
+// One-shot "run this file to completion": output streams back as it happens
+// and stdin stays open so input()/readline prompts can be answered from the
+// Preview pane. Python (PythonOutput.jsx) and JavaScript via Node
+// (JsOutput.jsx) share this code; each registers its own channels
+// (`python-run:*`, `js-run:*`) and keeps its own running process.
+//
+// Deliberately separate from terminal:run — that one feeds the Terminal
+// panel's own listener, and this must never fight it for 'terminal:data'.
+function killTree(child) {
+  if (!child || !child.pid) return
+  if (process.platform === 'win32') {
+    spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true })
+  } else {
+    try { child.kill() } catch { /* already gone */ }
+  }
+}
+
+function registerScriptRunner(channel, spec) {
+  let proc = null
+
+  ipcMain.handle(`${channel}:start`, async (event, { filePath, cwd }) => {
+    if (typeof filePath !== 'string' || !spec.extensions.some((ext) => filePath.toLowerCase().endsWith(ext))) {
+      return { code: 1, error: `Only ${spec.extensions.join(' / ')} files can be run here.` }
+    }
+    if (!fs.existsSync(filePath)) return { code: 1, error: `File not found: ${filePath}` }
+    if (proc) {
+      killTree(proc)
+      proc = null
+    }
+    const send = (chunk) => {
+      if (!event.sender.isDestroyed()) event.sender.send(`${channel}:data`, chunk)
+    }
+
+    for (let i = 0; i < spec.candidates.length; i++) {
+      const [cmd, ...pre] = spec.candidates[i]
+      const isLast = i === spec.candidates.length - 1
+      const result = await new Promise((resolve) => {
+        let child
+        let produced = false
+        try {
+          child = spawn(cmd, [...pre, ...(typeof spec.args === 'function' ? spec.args() : spec.args), filePath], {
+            cwd: cwd || path.dirname(filePath),
+            env: { ...process.env, ...spec.env },
+            windowsHide: true,
+          })
+        } catch (err) {
+          resolve({ launchFailed: true, error: err.message })
+          return
+        }
+        proc = child
+        child.stdout.on('data', (c) => { produced = true; send(c.toString()) })
+        child.stderr.on('data', (c) => { produced = true; send(c.toString()) })
+        child.on('error', (err) => {
+          if (proc === child) proc = null
+          resolve({ launchFailed: err.code === 'ENOENT', error: err.message })
+        })
+        child.on('close', (code) => {
+          if (proc === child) proc = null
+          // 9009 = Windows "command not found" (incl. the Python Store stub).
+          resolve({ code, launchFailed: process.platform === 'win32' && code === 9009 && !produced })
+        })
+      })
+      if (result.launchFailed && !isLast) continue
+      if (result.launchFailed) return { code: 1, error: spec.notFoundMessage }
+      return result.error ? { code: 1, error: result.error } : { code: result.code }
+    }
+    return { code: 1, error: spec.notFoundMessage }
+  })
+
+  ipcMain.handle(`${channel}:send`, async (event, text) => {
+    if (!proc || !proc.stdin || proc.stdin.destroyed) return false
+    proc.stdin.write(String(text) + '\n')
+    return true
+  })
+
+  ipcMain.handle(`${channel}:stop`, async () => {
+    if (!proc) return false
+    killTree(proc)
+    return true
+  })
+}
+
+// Interpreter: `python` first; on Windows `python` is often only the
+// Microsoft Store stub, so the `py -3` launcher is tried next. Elsewhere
+// `python3` is tried before `python`.
+registerScriptRunner('python-run', {
+  extensions: ['.py'],
+  candidates: process.platform === 'win32' ? [['python'], ['py', '-3']] : [['python3'], ['python']],
+  args: ['-u'],
+  env: { PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1', PYTHONUNBUFFERED: '1' },
+  notFoundMessage:
+    "Couldn't start Python. Install it from python.org (tick \"Add python.exe to PATH\") and make sure `python --version` works in a terminal.",
+})
+
+// Node keeps a piped, still-open stdin alive after readline closes, so a
+// finished script would never exit. This tiny preload unrefs stdin whenever
+// it is paused. (Written to the temp folder because an external `node`
+// can't read files inside the packaged app's asar archive.)
+function nodeStdinPreload() {
+  const file = path.join(require('os').tmpdir(), 'teqvault-node-preload.cjs')
+  try {
+    fs.writeFileSync(
+      file,
+      "try{const s=process.stdin;s.on('pause',()=>{if(s.isPaused()&&s._handle&&s._handle.unref)s._handle.unref()});s.on('resume',()=>{if(s._handle&&s._handle.ref)s._handle.ref()})}catch(_){}\n"
+    )
+    return ['-r', file]
+  } catch {
+    return []
+  }
+}
+
+registerScriptRunner('js-run', {
+  extensions: ['.js', '.mjs', '.cjs'],
+  candidates: [['node']],
+  args: nodeStdinPreload,
+  env: {},
+  notFoundMessage:
+    "Couldn't start Node.js. Install it from nodejs.org and make sure `node --version` works in a terminal.",
 })
 
 // Resolves a `cd` target against the current cwd and confirms it's actually
@@ -809,7 +982,7 @@ const template = [
         label: 'Open Folder',
         accelerator: 'CmdOrCtrl+O',
         click: () => {
-          mainWindow.webContents.send('menu:open-folder')
+          mainWindow?.webContents.send('menu:open-folder')
         },
       },
       { type: 'separator' },
@@ -847,7 +1020,7 @@ const template = [
       {
         label: 'Getting Started',
         click: () => {
-          mainWindow.webContents.send('menu:show-getting-started')
+          mainWindow?.webContents.send('menu:show-getting-started')
         },
       },
       // A "Check for Updates" item is a natural neighbor here once there's

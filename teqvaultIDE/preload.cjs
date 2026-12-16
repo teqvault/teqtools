@@ -65,6 +65,27 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.on('python-repl:exit', (event, err) => callback(err))
     },
   },
+  // One-shot "Run this .py file" whose output is shown in the Preview pane
+  // (PythonOutput.jsx). start() resolves { code, error? } when it exits.
+  pythonRun: {
+    start: (filePath, cwd) => ipcRenderer.invoke('python-run:start', { filePath, cwd }),
+    send: (text) => ipcRenderer.invoke('python-run:send', text),
+    stop: () => ipcRenderer.invoke('python-run:stop'),
+    onData: (callback) => {
+      ipcRenderer.removeAllListeners('python-run:data')
+      ipcRenderer.on('python-run:data', (event, chunk) => callback(chunk))
+    },
+  },
+  // Same shape as pythonRun, for JavaScript run with Node (JsOutput.jsx).
+  jsRun: {
+    start: (filePath, cwd) => ipcRenderer.invoke('js-run:start', { filePath, cwd }),
+    send: (text) => ipcRenderer.invoke('js-run:send', text),
+    stop: () => ipcRenderer.invoke('js-run:stop'),
+    onData: (callback) => {
+      ipcRenderer.removeAllListeners('js-run:data')
+      ipcRenderer.on('js-run:data', (event, chunk) => callback(chunk))
+    },
+  },
   git: {
     // Every call takes an explicit repoPath (see src/store.js's
     // desktopFolderPath) rather than assuming a single global cwd — see
