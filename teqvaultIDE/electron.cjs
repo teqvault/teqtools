@@ -133,6 +133,31 @@ if (!gotSingleInstanceLock) {
   })
 }
 
+// Electron shows no right-click menu by default, so text fields (the AI chat
+// box, Settings, Notes…) and selected text had no Copy / Paste. Monaco draws
+// its own editor menu, which is left alone.
+function attachContextMenu(win) {
+  win.webContents.on('context-menu', (_event, params) => {
+    if (params.selectionText === '' && !params.isEditable && !params.linkURL) return
+    const f = params.editFlags
+    const items = []
+    if (params.isEditable) {
+      items.push({ role: 'undo', enabled: f.canUndo }, { role: 'redo', enabled: f.canRedo }, { type: 'separator' })
+      items.push({ role: 'cut', enabled: f.canCut })
+    }
+    items.push({ role: 'copy', enabled: f.canCopy })
+    if (params.isEditable) items.push({ role: 'paste', enabled: f.canPaste })
+    items.push({ role: 'selectAll' })
+    if (params.linkURL) {
+      items.push({ type: 'separator' }, {
+        label: 'Copy link address',
+        click: () => require('electron').clipboard.writeText(params.linkURL),
+      })
+    }
+    Menu.buildFromTemplate(items).popup({ window: win })
+  })
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1400,
@@ -168,6 +193,7 @@ function createWindow() {
   })
 
   const startUrl = isDev ? 'http://localhost:5173' : 'app://-/index.html'
+  attachContextMenu(mainWindow)
   mainWindow.loadURL(startUrl)
 
   if (isDev) {
@@ -353,6 +379,8 @@ async function parseProviderResponse(response) {
     let hint = ''
     if (response.status === 404 || response.status === 410) {
       hint = ' — the selected model was probably retired or renamed. Pick a different model in Settings.'
+    } else if (/degraded|cannot be invoked/i.test(String(msg))) {
+      hint = ' — that model is down on the provider\'s side right now. Pick another model (the app also tries the others automatically).'
     } else if (response.status === 401 || response.status === 403) {
       hint = ' — check the API key (and billing, for providers that require it).'
     } else if (response.status === 429) {
