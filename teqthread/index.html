@@ -111,6 +111,7 @@
 <div id="chatMenu" hidden>
   <button type="button" data-m="pin"></button>
   <button type="button" data-m="ren">Rename</button>
+  <button type="button" data-m="editcourse">Edit course</button>
   <button type="button" data-m="hls">Highlights and questions</button>
   <button type="button" data-m="quiz">Quiz me on this chat</button>
   <button type="button" data-m="md">Copy as Markdown</button>
@@ -162,6 +163,7 @@
   <button type="button" data-ma="dlmd" role="menuitem">Download chat as .md file</button>
   <button type="button" data-ma="compare" role="menuitem">Compare models side by side</button>
   <button type="button" data-ma="quiz" role="menuitem">Quiz me on this chat</button>
+  <button type="button" data-ma="editcourse" role="menuitem">Edit this course</button>
   <button type="button" data-ma="highlights" role="menuitem">Highlights and questions<kbd>Alt+H</kbd></button>
   </div>
   <button type="button" class="am-grp" data-amtog="view" aria-expanded="false">View<span class="am-ch">&#9656;</span></button>
@@ -170,6 +172,7 @@
   <button type="button" data-ma="grouped" role="menuitem">Grouped view<kbd>Alt+T</kbd></button>
   <button type="button" data-ma="lesson" role="menuitem">Lesson view<kbd>Alt+L</kbd></button>
   <button type="button" data-ma="collapse" role="menuitem">Collapse or expand answers<kbd>Alt+E</kbd></button>
+  <button type="button" data-ma="player" role="menuitem">Show or hide the music player</button>
   <button type="button" data-ma="sidebar" role="menuitem">Hide or show the sidebar<kbd>Alt+B</kbd></button>
   <button type="button" data-ma="sbreset" role="menuitem">Reset sidebar width</button>
   </div>
@@ -269,7 +272,23 @@
   <p id="tocGoal" class="hint"></p>
   <div id="tocProg"></div>
   <div id="tocList" class="toc big"></div>
-  <div class="dlg-actions"><button type="button" id="tocClose">Close</button></div>
+  <div class="dlg-actions"><button type="button" id="tocEdit" hidden>Edit course</button><button type="button" id="tocClose">Close</button></div>
+</dialog>
+<dialog id="ecDlg" class="wide">
+  <h3>Edit course <small class="lname">Lessonline</small></h3>
+  <p class="hint">Change what the course is for, fix the module list, or rebuild the plan. Modules you have already started keep their lessons and questions.</p>
+  <label>Course title <input id="ecTitle" autocomplete="off"></label>
+  <label>What do you want from this course? <textarea id="ecGoal" rows="3" placeholder="The model reads this on every answer"></textarea></label>
+  <label>Level <select id="ecLevel"><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select></label>
+  <div class="ecrebuild">
+    <b>Rebuild the plan</b>
+    <span class="hint">Writes a new plan for the modules you have not started, aimed at the goal above. Started modules stay.</span>
+    <div class="ecrbrow"><label>Total modules <select id="ecCount"><option>4</option><option>6</option><option selected>8</option><option>10</option><option>12</option></select></label><button type="button" id="ecRebuild" class="primary">Rebuild unstarted modules</button></div>
+  </div>
+  <div class="ecmh"><b>Modules</b><button type="button" id="ecAdd">Add module</button></div>
+  <div id="ecMods" class="ecmods"></div>
+  <p id="ecNote" class="hint"></p>
+  <div class="dlg-actions"><button type="button" id="ecCancel">Cancel</button><button type="button" id="ecSave" class="primary">Save changes</button></div>
 </dialog>
 <dialog id="revDlg" class="wide">
   <h3 id="revTitle">Revision cards</h3>
@@ -467,6 +486,7 @@
     <label class="chk"><input id="fTitle" type="checkbox"> Name new topics with the helper model</label>
     <label class="chk"><input id="fSmart" type="checkbox"> Give vague questions a descriptive title (uses the helper model)</label>
     <label class="chk"><input id="fType" type="checkbox"> Typewriter effect: type answers out smoothly as they arrive</label>
+    <label class="chk"><input id="fPlayer" type="checkbox"> Show the music player (play your own music while you study)</label>
     <label>Reading width <select id="fRW"><option value="cozy">Cozy (narrow)</option><option value="wide">Wide (default)</option><option value="full">Extra wide</option></select></label>
     <label>Side-question style <select id="fQS"><option value="soft">Soft (calm, one color)</option><option value="editorial">Editorial (serif questions)</option><option value="bold">Bold (original)</option></select></label>
     <label>Theme <select id="fTheme"><option value="auto">Auto (follows your system)</option><option value="neon">Neon glass (dark)</option><option value="glass">Glass light</option><option value="obsidian">Obsidian (black and gold)</option><option value="arctic">Arctic (light blue)</option><option value="circuit">Circuit (dark green)</option><option value="atlas">Atlas (warm paper)</option><option value="lagoon">Lagoon (dark purple-teal)</option><option value="deepsea">Deep Sea (dark navy)</option><option value="pastel">Pastel (light, playful)</option><option value="quest">Quest (dark, game art)</option><option value="playground">Playground (light, school art)</option><option value="plain">Plain</option></select></label>
@@ -500,6 +520,33 @@
     </div>
   </form>
 </dialog>
+
+<div id="mp" hidden>
+  <div class="mp-full">
+    <div class="mp-top">
+      <div class="mp-art" id="mpArt" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24"><path d="M9 18V6l11-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.5" fill="currentColor"/><circle cx="17.5" cy="16" r="2.5" fill="currentColor"/></svg></div>
+      <div class="mp-meta"><small class="mp-now">Now playing:</small><b id="mpT">Music player</b><span id="mpA">Add your own music</span></div>
+      <button type="button" class="mp-ico" id="mpBig" title="Make the player bigger" aria-label="Make the player bigger">&#10530;</button>
+      <button type="button" class="mp-ico" id="mpMin" title="Shrink the player" aria-label="Shrink the player">&#9662;</button>
+      <button type="button" class="mp-ico" id="mpClose" title="Back to the small player" aria-label="Back to the small player">&#10005;</button>
+    </div>
+    <div class="mp-seek"><input type="range" id="mpSeek" min="0" max="1000" value="0" aria-label="Seek"><div class="mp-times"><span id="mpCur">0:00</span><span id="mpDur">0:00</span></div></div>
+    <div class="mp-ctl">
+      <button type="button" class="mp-ico" id="mpShuf" title="Shuffle" aria-label="Shuffle">&#8644;</button>
+      <button type="button" class="mp-ico" id="mpPrev" title="Previous" aria-label="Previous track">&#9198;</button>
+      <button type="button" class="mp-play" id="mpPlay" title="Play" aria-label="Play">&#9654;</button>
+      <button type="button" class="mp-ico" id="mpNext" title="Next" aria-label="Next track">&#9197;</button>
+      <button type="button" class="mp-ico" id="mpLoop" title="Repeat: all" aria-label="Repeat">&#8635;</button>
+    </div>
+    <div class="mp-row"><label class="mp-vol">Volume <input type="range" id="mpVol" min="0" max="100" value="70" aria-label="Volume"></label><button type="button" class="mp-lbtn" id="mpListBtn">Playlist</button></div>
+    <div id="mpList" hidden>
+      <div id="mpTracks"></div>
+      <div class="mp-add"><button type="button" id="mpAddFiles">Add music files</button><button type="button" id="mpAddUrl">Add a link</button><input type="file" id="mpFile" accept="audio/*" multiple hidden></div>
+      <p class="hint" id="mpNote"></p>
+    </div>
+  </div>
+  <button type="button" class="mp-mini" id="mpMini" title="Open the music player" aria-label="Open the music player"><span id="mpMiniI">&#9835;</span><span id="mpMiniT">Music</span></button>
+</div>
 
 <div id="skinArt" aria-hidden="true">
   <i class="sa sa-chest"></i><i class="sa sa-building"></i><i class="sa sa-j1"></i><i class="sa sa-j2"></i><i class="sa sa-j3"></i><i class="sa sa-s1"></i><i class="sa sa-s2"></i><i class="sa sa-s3"></i><i class="sa sa-p1"></i><i class="sa sa-p2"></i>

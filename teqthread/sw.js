@@ -1,4 +1,4 @@
-const CACHE = 'teqthread-v71';
+const CACHE = 'teqthread-v75';
 const SHELL = ['./', 'index.html', 'styles.css', 'hl.js', 'md.js', 'providers.js', 'local.js', 'docs.js', 'app.js', 'manifest.webmanifest', 'icon.svg', 'favicon.ico', 'icon-16.png', 'icon-32.png', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-192.png', 'icon-maskable-512.png'];
 
 self.addEventListener('install', (e) => {
