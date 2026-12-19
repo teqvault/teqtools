@@ -553,6 +553,24 @@ ipcMain.handle('dialog:open-file', async () => {
   return result.filePaths[0] || null
 })
 
+ipcMain.handle('dialog:open-files', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openFile', 'multiSelections'],
+  })
+  return result.canceled ? [] : result.filePaths
+})
+
+// Folder picker that lets the user create a new folder (macOS shows a
+// "New Folder" button with createDirectory; Windows' picker has its own).
+ipcMain.handle('dialog:choose-project-folder', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Choose or create the folder for this project',
+    buttonLabel: 'Use this folder',
+    properties: ['openDirectory', 'createDirectory'],
+  })
+  return result.canceled ? null : result.filePaths[0] || null
+})
+
 ipcMain.handle('dialog:save-file', async (event, defaultPath, filters) => {
   const result = await dialog.showSaveDialog(mainWindow, {
     defaultPath,
@@ -979,10 +997,24 @@ const template = [
     label: 'File',
     submenu: [
       {
-        label: 'Open Folder',
+        label: 'Open File…',
         accelerator: 'CmdOrCtrl+O',
         click: () => {
+          mainWindow?.webContents.send('menu:open-file')
+        },
+      },
+      {
+        label: 'Open Folder…',
+        accelerator: 'CmdOrCtrl+Shift+O',
+        click: () => {
           mainWindow?.webContents.send('menu:open-folder')
+        },
+      },
+      {
+        label: 'Save As…',
+        accelerator: 'CmdOrCtrl+Shift+S',
+        click: () => {
+          mainWindow?.webContents.send('menu:save-as')
         },
       },
       { type: 'separator' },
@@ -1017,6 +1049,13 @@ const template = [
   {
     label: 'Help',
     submenu: [
+      {
+        label: 'Keyboard Shortcuts',
+        accelerator: 'CmdOrCtrl+Shift+/',
+        click: () => {
+          mainWindow?.webContents.send('menu:show-shortcuts')
+        },
+      },
       {
         label: 'Getting Started',
         click: () => {

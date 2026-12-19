@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   dialog: {
     openDirectory: () => ipcRenderer.invoke('dialog:open-directory'),
     openFile: () => ipcRenderer.invoke('dialog:open-file'),
+    openFiles: () => ipcRenderer.invoke('dialog:open-files'),
+    chooseProjectFolder: () => ipcRenderer.invoke('dialog:choose-project-folder'),
     saveFile: (defaultPath, filters) => ipcRenderer.invoke('dialog:save-file', defaultPath, filters),
   },
   ai: {
@@ -105,6 +107,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   menu: {
     onOpenFolder: (callback) => ipcRenderer.on('menu:open-folder', callback),
+    onOpenFile: (callback) => ipcRenderer.on('menu:open-file', () => callback()),
+    onSaveAs: (callback) => ipcRenderer.on('menu:save-as', () => callback()),
     // Fired when the app is launched by double-clicking a .teq file, or
     // one is dropped on the dock icon / opened via "Open With" — see
     // electron.cjs's fileAssociations handling. `callback` receives the
@@ -122,6 +126,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // Fired from the Help menu's "Getting Started" item (see electron.cjs) —
     // reopens the same first-launch guide shown by App.jsx on a fresh
     // install (src/components/GettingStarted.jsx).
+    onShowShortcuts: (callback) => ipcRenderer.on('menu:show-shortcuts', () => callback()),
     onShowGettingStarted: (callback) => ipcRenderer.on('menu:show-getting-started', () => callback()),
   },
 })
