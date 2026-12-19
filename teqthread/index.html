@@ -131,13 +131,19 @@
   <div class="dlg-actions"><button type="button" id="renCancel">Cancel</button><button type="button" id="renSave" class="primary">Save</button></div>
 </dialog>
 
+<dialog id="delDlg">
+  <h3>Delete this chat?</h3>
+  <p class="hint">This removes the chat and its attached files from this device. It cannot be undone.</p>
+  <div class="dlg-actions"><button type="button" id="delCancel">Cancel</button><button type="button" id="delGo" class="primary">Delete</button></div>
+</dialog>
+
 <button id="askPop" type="button" hidden>Ask about this</button>
 <div id="hlPop" hidden>
   <button type="button" class="sw sw-y" data-hl="y" title="Key point" aria-label="Highlight yellow: key point"></button>
   <button type="button" class="sw sw-g" data-hl="g" title="Definition / got it" aria-label="Highlight green: definition"></button>
   <button type="button" class="sw sw-p" data-hl="p" title="Confusing, review again" aria-label="Highlight pink: review again"></button>
   <button type="button" class="sw sw-b" data-hl="b" title="Remember (test / exam)" aria-label="Highlight blue: remember"></button>
-  <button type="button" class="sw sw-x" data-hl="x" title="Remove highlight" aria-label="Remove highlight" hidden>✕</button>
+  <button type="button" class="sw sw-x" data-hl="x" title="Remove this highlight" aria-label="Remove highlight" hidden>✕ Remove</button>
 </div>
 
 

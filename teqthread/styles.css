@@ -420,7 +420,7 @@ mark.hl-y{background:rgba(255,214,10,.42)}
 mark.hl-g{background:rgba(52,199,89,.34)}
 mark.hl-p{background:rgba(255,105,180,.32)}
 mark.hl-b{background:rgba(64,156,255,.34)}
-mark.hl-q{background:rgba(175,130,255,.20);border-bottom:2px dotted #a77bff}
+mark.hl-q{background:rgba(167,123,255,.36);border-bottom:2px solid #a77bff;border-radius:3px;cursor:pointer;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .card.side{border-left:3px solid #a77bff;background-image:linear-gradient(rgba(175,130,255,.07),rgba(175,130,255,.07))}
 #hlPop{position:fixed;z-index:21;display:flex;gap:6px;align-items:center;background:var(--surface);border:1px solid var(--line2);border-radius:999px;padding:5px 8px;box-shadow:0 4px 16px rgba(0,0,0,.3)}
 #hlPop[hidden]{display:none}
@@ -475,10 +475,10 @@ dialog.wide{width:min(820px,94vw)}
 
 /* ---------- everything clickable stands out ---------- */
 :root{--click:var(--accent);--clickbg:var(--accentbg)}
-button:not(.sw):not(.primary):not(.plus):not(.more):not(#hlPop button):not(.seg button):not(.mrow):not(.hf):not(.hrow):not(#helpNav button):not(#sendBtn):not(.chip.tag){
+button:not(.sw):not(.primary):not(.plus):not(.more):not(#hlPop button):not(.seg button):not(.mrow):not(.hf):not(.hrow):not(.hrm):not(#helpNav button):not(#sendBtn):not(.chip.tag){
   border-color:var(--click);background:var(--clickbg);color:var(--click);font-weight:600;
   transition:transform .12s,box-shadow .12s,background .12s,color .12s}
-button:not(.sw):not(.primary):not(.plus):not(.more):not(#hlPop button):not(.seg button):not(.mrow):not(.hf):not(.hrow):not(#helpNav button):not(#sendBtn):not(.chip.tag):hover{
+button:not(.sw):not(.primary):not(.plus):not(.more):not(#hlPop button):not(.seg button):not(.mrow):not(.hf):not(.hrow):not(.hrm):not(#helpNav button):not(#sendBtn):not(.chip.tag):hover{
   background:var(--click);color:var(--onclick,#fff);transform:translateY(-1px);box-shadow:0 4px 14px color-mix(in srgb,var(--click) 45%,transparent)}
 button:active{transform:translateY(1px)!important;box-shadow:none!important}
 button.primary,#sendBtn{box-shadow:0 2px 10px color-mix(in srgb,var(--click) 40%,transparent);font-weight:700}
@@ -1146,3 +1146,23 @@ html[data-theme=deepsea] #side::after{display:none}
   html[data-fx=on] .sa-j3{animation:saDrift 11s ease-in-out -3s infinite alternate}
 }
 @keyframes saDrift{from{translate:0 0;opacity:.85}to{translate:10px -34px;opacity:1}}
+
+/* jumping to a message puts its first line at the top of the reading area */
+.card{scroll-margin-top:12px}
+
+/* asked-about marks: easy to see in text, code lines, bullets and whole blocks */
+.cl.noted{background:linear-gradient(90deg,rgba(167,123,255,.34),rgba(167,123,255,.10));box-shadow:inset 3px 0 0 #a77bff}
+li.lnote{background:linear-gradient(90deg,rgba(167,123,255,.16),transparent);border-radius:6px;box-shadow:inset 3px 0 0 #a77bff;padding-left:6px}
+.blk.asked{box-shadow:inset 3px 0 0 #a77bff;background:linear-gradient(90deg,rgba(167,123,255,.14),transparent);padding-left:10px;border-radius:6px;cursor:pointer}
+.hf-ask.on{background:#a77bff;color:#fff}
+
+/* the question text is highlighted like a marker */
+.q .qhl{background:color-mix(in srgb,var(--kc,var(--accent)) 36%,transparent);border-radius:5px;padding:1px 6px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.hwrap{display:flex;align-items:stretch;gap:6px}
+.hwrap .hrow{flex:1;min-width:0}
+.hrm{flex:none;width:34px;border:1px solid var(--line2);border-radius:10px;background:var(--bg);color:var(--muted);cursor:pointer}
+.hrm:hover{color:var(--danger);border-color:var(--danger)}
+.q .qt>.qhl{align-self:flex-start}
+
+#hlPop .sw-x{width:auto;height:22px;border-radius:999px;padding:0 10px;font-size:12px;font-weight:600;color:var(--danger)}
+#hlPop .sw-x:hover{background:var(--dangerbg)}

@@ -665,7 +665,7 @@
     if (side && e.anchor) {
       h += '<div class="quote">' + esc(e.anchor.text.length > 300 ? e.anchor.text.slice(0, 300) + '\u2026' : e.anchor.text) + '</div>';
     }
-    h += '<div class="q"><span class="n">#' + e.n + '</span><span class="qt">' + (e.title ? '<span class="qtt">' + esc(e.title) + '</span><small class="qraw" title="What you typed">' + esc(trunc(e.q, 120)) + '</small>' : esc(e.q)) + '</span>' + tag + re +
+    h += '<div class="q"><span class="n">#' + e.n + '</span><span class="qt">' + (e.title ? '<span class="qtt"><span class="qhl">' + esc(e.title) + '</span></span><small class="qraw" title="What you typed">' + esc(trunc(e.q, 120)) + '</small>' : '<span class="qhl">' + esc(e.q) + '</span>') + '</span>' + tag + re +
       via + (side ? '' : '<button type="button" class="rbtn" data-act="move" data-id="' + e.id + '">' + SVG.move + 'Move</button>') +
       '<button type="button" class="rbtn" data-act="reply" data-id="' + e.id + '">' + SVG.reply + 'Reply</button></div>';
     if (e.att && e.att.length) h += '<div class="atts">' + e.att.map((a) => '<span class="achip ro">' + attIcon(a.k) + ' ' + esc(trunc(a.n, 30)) + ' <small>' + fmtSize(a.s) + '</small></span>').join('') + '</div>';
@@ -843,7 +843,7 @@
     if (chat.closed[e.topicId]) chat.closed[e.topicId] = false;
   }
 
-  const APP_VER = '0.27.4', reqLog = [];
+  const APP_VER = '0.28.2', reqLog = [];
   let lastReq = null;
   function logReq(cf, ex, res) { reqLog.push({ t: new Date().toLocaleTimeString(), pv: cf.provider, model: cf.model, ex: ex.n, res: res }); if (reqLog.length > 15) reqLog.shift(); }
   /* typewriter: reveal streamed text smoothly; ex.a always holds the full text */
@@ -1029,7 +1029,7 @@
     if (needs) { persist(); render(); }
     const el = document.getElementById('ex-' + id);
     if (!el) return;
-    if (el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     el.classList.add('flash');
     setTimeout(() => el.classList.remove('flash'), 1300);
   }
@@ -1197,11 +1197,12 @@
 
   function paintOne(blk, text, cls, attrs) {
     const want = String(text || '').replace(/\s+/g, ' ').trim();
-    if (!want || !blk) return;
+    if (!want || !blk) return false;
     const { str, map } = textSpans(blk);
     const at = str.indexOf(want);
-    if (at < 0) return;
+    if (at < 0) return false;
     wrapRange(map, at, at + want.length, cls, attrs);
+    return true;
   }
 
   function paintAll(chat) {
@@ -1214,7 +1215,8 @@
       (e.hl || []).forEach((h, i) => paintOne(blkOf(h.b), h.t, 'hl hl-' + h.c, { 'data-hi': i, 'data-ex': e.id }));
       kidsOf(chat, e).forEach((k) => {
         if (k.anchor.l1 != null) return;
-        paintOne(blkOf(Math.min(k.anchor.block, body.children.length)), k.anchor.text, 'hl hl-q', { 'data-kid': k.id });
+        const bk = blkOf(Math.min(k.anchor.block, body.children.length));
+        if (!paintOne(bk, k.anchor.text, 'hl hl-q', { 'data-kid': k.id }) && bk) { bk.classList.add('asked'); if (!bk.hasAttribute('data-kid')) bk.setAttribute('data-kid', k.id); }
       });
     });
   }
@@ -1864,9 +1866,9 @@
 
   // Click one of your highlights to recolour or remove it. Click a purple one to jump to its answer.
   document.addEventListener('click', (ev) => {
-    const m = ev.target.closest && ev.target.closest('#msgs mark.hl');
-    if (!m) return;
-    const s = window.getSelection(); if (s && s.toString().trim()) return;
+    let m = ev.target.closest && ev.target.closest('#msgs mark.hl');
+    if (!m) { const ab = ev.target.closest && ev.target.closest('#msgs .blk.asked'); if (ab && ev.target === ab && ev.offsetX < 14 && ab.hasAttribute('data-kid')) { jumpTo(ab.getAttribute('data-kid')); } return; }
+    const s = window.getSelection(); if (s && s.toString().trim() && !(m.contains(s.anchorNode) && m.contains(s.focusNode))) return;
     if (m.hasAttribute('data-kid')) { jumpTo(m.getAttribute('data-kid')); return; }
     hlTarget = { ex: m.getAttribute('data-ex'), i: parseInt(m.getAttribute('data-hi'), 10) };
     hlPop.querySelector('.sw-x').hidden = false;
@@ -1879,10 +1881,10 @@
   function allHighlights(chat) {
     const out = [];
     chat.exs.forEach((e) => {
-      (e.hl || []).forEach((h) => out.push({ c: h.c, t: h.t, id: e.id, n: e.n }));
-      if (e.anchor && e.anchor.l1 == null && e.anchor.text) {
+      (e.hl || []).forEach((h, i) => out.push({ c: h.c, t: h.t, id: e.id, n: e.n, i }));
+      if (e.anchor && e.anchor.text) {
         const par = chat.exs.find((x) => x.id === e.replyTo);
-        out.push({ c: 'q', t: e.anchor.text, q: e.q, id: e.id, n: par ? par.n : e.n });
+        out.push({ c: 'q', t: e.anchor.text, q: e.q, id: e.id, n: par ? par.n : e.n, code: e.anchor.l1 != null });
       }
     });
     return out;
@@ -1890,16 +1892,27 @@
   let hlFilter = 'all';
   function renderHlDlg() {
     const chat = getChat(); if (!chat) return;
-    const all = allHighlights(chat), list = all.filter((h) => hlFilter === 'all' || h.c === hlFilter);
-    $('#hlFilter').innerHTML = ['all', 'y', 'g', 'p', 'b', 'q'].map((k) =>
-      '<button type="button" data-f="' + k + '" class="hf hf-' + k + (hlFilter === k ? ' on' : '') + '">' + (k === 'all' ? 'All' : HL[k]) + ' <small>' + (k === 'all' ? all.length : all.filter((h) => h.c === k).length) + '</small></button>').join('');
+    const all = allHighlights(chat), qs = chat.exs.filter((e) => e.q && String(e.q).trim());
+    const list = hlFilter === 'ask' ? [] : all.filter((h) => hlFilter === 'all' || h.c === hlFilter);
+    $('#hlFilter').innerHTML = ['all', 'y', 'g', 'p', 'b', 'q', 'ask'].map((k) =>
+      '<button type="button" data-f="' + k + '" class="hf hf-' + k + (hlFilter === k ? ' on' : '') + '">' + (k === 'all' ? 'All' : k === 'ask' ? 'Every question' : HL[k]) + ' <small>' + (k === 'all' ? all.length : k === 'ask' ? qs.length : all.filter((h) => h.c === k).length) + '</small></button>').join('');
+    if (hlFilter === 'ask') {
+      $('#hlList').innerHTML = qs.length ? qs.map((e) =>
+        '<button type="button" class="hrow" data-jump="' + e.id + '"><mark class="hl hl-q">' + esc(trunc(e.q, 160)) + '</mark>' +
+        (e.anchor && e.anchor.text ? '<span class="hq">' + (e.anchor.l1 != null ? 'On code: ' : 'On: ') + esc(trunc(e.anchor.text, 100)) + '</span>' : '') + '<small>#' + e.n + '</small></button>').join('')
+        : '<p class="hempty">No questions yet.</p>';
+      return;
+    }
     $('#hlList').innerHTML = list.length ? list.map((h) =>
-      '<button type="button" class="hrow" data-jump="' + h.id + '"><mark class="hl hl-' + h.c + '">' + esc(trunc(h.t, 160)) + '</mark>' +
-      (h.q ? '<span class="hq">' + esc(trunc(h.q, 100)) + '</span>' : '') + '<small>#' + h.n + '</small></button>').join('')
+      '<div class="hwrap"><button type="button" class="hrow" data-jump="' + h.id + '"><mark class="hl hl-' + h.c + '">' + esc(trunc(h.t, 160)) + '</mark>' +
+      (h.q ? '<span class="hq">' + (h.code ? 'Code line. ' : '') + esc(trunc(h.q, 100)) + '</span>' : '') + '<small>#' + h.n + '</small></button>' + (h.i != null ? '<button type="button" class="hrm" data-hlrm="' + h.id + ':' + h.i + '" title="Remove this highlight" aria-label="Remove this highlight">\u2715</button>' : '') + '</div>').join('')
       : '<p class="hempty">Nothing yet. Select text and pick a colour, or ask about a part of an answer.</p>';
   }
   $('#hlFilter').addEventListener('click', (ev) => { const b = ev.target.closest('[data-f]'); if (b) { hlFilter = b.getAttribute('data-f'); renderHlDlg(); } });
-  $('#hlList').addEventListener('click', (ev) => { const b = ev.target.closest('[data-jump]'); if (b) { closeDlg($('#hlDlg')); jumpTo(b.getAttribute('data-jump')); } });
+  $('#hlList').addEventListener('click', (ev) => {
+    const rm = ev.target.closest('[data-hlrm]');
+    if (rm) { const p = rm.getAttribute('data-hlrm').split(':'), chat = getChat(), e = chat && chat.exs.find((x) => x.id === p[0]); if (e && e.hl && e.hl[+p[1]]) { e.hl.splice(+p[1], 1); persist(); renderChat(); renderHlDlg(); } return; }
+    const b = ev.target.closest('[data-jump]'); if (b) { closeDlg($('#hlDlg')); jumpTo(b.getAttribute('data-jump')); } });
   $('#hlClose').addEventListener('click', () => closeDlg($('#hlDlg')));
 
   /* ---------- select text (or click a code line) to ask about it ---------- */
@@ -2863,12 +2876,19 @@
     else if (act === 'ren') { $('#renName').value = c.title; openDlg($('#renDlg')); setTimeout(() => { $('#renName').focus(); $('#renName').select(); }, 0); }
     else if (act === 'del') {
       if (running) return;
-      if (confirm('Delete this chat?')) {
-        dropFiles(c); chats = chats.filter((x) => x.id !== c.id);
-        if (cur === c.id) cur = chats.length ? chats[0].id : null;
-        replyTo = null; persist(); render();
-      }
+      delId = c.id; openDlg($('#delDlg')); setTimeout(() => { const g = $('#delCancel'); if (g) g.focus(); }, 0);
     }
+  });
+  let delId = null;
+  $('#delCancel').addEventListener('click', () => { delId = null; closeDlg($('#delDlg')); setTimeout(() => { const i = $('#input'); if (i) i.focus(); }, 0); });
+  $('#delGo').addEventListener('click', () => {
+    const c = chats.find((x) => x.id === delId); delId = null; closeDlg($('#delDlg'));
+    if (c && !running) {
+      dropFiles(c); chats = chats.filter((x) => x.id !== c.id);
+      if (cur === c.id) cur = chats.length ? chats[0].id : null;
+      replyTo = null; persist(); render();
+    }
+    setTimeout(() => { const i = $('#input'); if (i) i.focus(); }, 0);
   });
   $('#renCancel').addEventListener('click', () => closeDlg($('#renDlg')));
   $('#renSave').addEventListener('click', () => {
