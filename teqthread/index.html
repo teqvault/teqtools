@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TeqThread</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="icon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#0d1433">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <header id="bar">
+    <button id="menuBtn" type="button" class="narrow-only" aria-label="Chats">Chats</button>
+    <button id="appMenuBtn" type="button" title="Menu: File, View, Help" aria-haspopup="true"><svg class="bi" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg><span>Menu</span></button>
+    <b class="brand"><img src="icon-32.png" width="30" height="30" alt=""><span>Teq<i>Thread</i></span></b><span class="tagline">Threaded AI Workspace</span>
+    <div class="seg" role="group" aria-label="View">
+      <button id="vT" type="button"><svg class="bi" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l5-6 4 3 7-9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="4" cy="17" r="1.6" fill="currentColor"/><circle cx="20" cy="5" r="1.6" fill="currentColor"/></svg><span>Timeline</span></button>
+      <button id="vG" type="button"><svg class="bi" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg><span>Grouped</span></button>
+      <button id="vL" type="button" title="Lesson view: read the lesson, with your questions beside it"><svg class="bi" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v15H5.5A1.5 1.5 0 0 0 4 20.5v-15zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v15h5.5a1.5 1.5 0 0 1 1.5 1.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Lesson</span></button>
+    </div>
+    <button id="collapseAll" type="button"><svg class="bi" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/></svg><span>Collapse answers</span></button>
+    <button id="courseBtn" type="button"><svg class="bi" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v15H5.5A1.5 1.5 0 0 0 4 20.5v-15zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v15h5.5a1.5 1.5 0 0 1 1.5 1.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>New course</span><small class="lname">Lessonline</small></button>
+    <button id="modelLabel" type="button" title="Provider and model. Click to change."></button>
+    <button id="helpBtn" type="button" title="How to use TeqThread (F1)"><svg class="bi" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.5M12 16.6v.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Help</span></button>
+    <button id="settingsBtn" type="button"><svg class="bi" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><circle cx="16" cy="7" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="17" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>Settings</span></button>
+  </header>
+  <aside id="side">
+    <div id="sbGrip" role="separator" aria-orientation="vertical" tabindex="0" title="Drag to resize the sidebar. Double-click to reset." aria-label="Resize sidebar"></div>
+    <div class="side-head"><button id="newChat" type="button"><svg class="bi" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>New chat</button></div>
+    <div class="searchbox"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="searchIn" type="search" placeholder="Search chats (Ctrl+K)" autocomplete="off" aria-label="Search chats"></div>
+    <div class="sidelbl"><svg class="bi" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg><span>My Threads</span></div>
+    <div id="chatList"></div>
+    <div class="meterwrap">
+      <div id="meterMenu" hidden>
+        <div class="mm-title">Theme</div>
+        <button type="button" data-theme-set="auto">Auto</button>
+        <button type="button" data-theme-set="neon">Neon glass</button>
+        <button type="button" data-theme-set="glass">Glass light</button>
+        <button type="button" data-theme-set="obsidian">Obsidian (black and gold)</button>
+        <button type="button" data-theme-set="arctic">Arctic (light blue)</button>
+        <button type="button" data-theme-set="circuit">Circuit (dark green)</button>
+        <button type="button" data-theme-set="atlas">Atlas (warm paper)</button>
+        <button type="button" data-theme-set="lagoon">Lagoon (dark purple-teal)</button>
+        <button type="button" data-theme-set="deepsea">Deep Sea (dark navy)</button>
+        <button type="button" data-theme-set="pastel">Pastel (light, playful)</button>
+        <button type="button" data-theme-set="quest">Quest (dark, game art)</button>
+        <button type="button" data-theme-set="playground">Playground (light, school art)</button>
+        <button type="button" data-theme-set="plain">Plain</button>
+      </div>
+      <button id="meter" type="button" aria-haspopup="true"><span id="meterTxt">0 tokens</span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+  </aside>
+  <main id="main">
+    <div id="chatHead" hidden>
+      <svg class="chi" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      <div class="chtxt"><b id="chTitle"></b><span id="chMeta"></span></div>
+      <span class="chtools">
+        <button id="chRev" type="button" hidden aria-label="Revision cards" title="Revision cards: review the questions you asked"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6.5" width="13" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 3.5h11a1.5 1.5 0 0 1 1.5 1.5v10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        <button id="chSrc" type="button" hidden aria-label="Source files" title="Source files for this course"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6V3z M14 3v5h5 M9 13h7 M9 17h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg></button>
+        <button id="chToc" type="button" hidden aria-label="Course contents" title="Course contents: every module with your progress"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M3.5 6h.01M3.5 12h.01M3.5 18h.01" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+        <button id="chPin" type="button" aria-label="Pin chat" title="Pin this chat to the top"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v17l-5-4-5 4V4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+        <button id="chCopy" type="button" aria-label="Copy chat as Markdown" title="Copy this chat as Markdown"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        <button id="chMore" type="button" aria-label="More" data-more=""><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></svg></button>
+      </span>
+    </div>
+    <div id="lvwrap">
+      <aside id="lvOut" aria-label="Course outline"><div class="lvph"><b id="lvOutT">Outline</b></div><div id="lvOutBody"></div></aside>
+      <div id="lvg1" class="lvgrip" role="separator" aria-orientation="vertical" tabindex="0" title="Drag to resize. Double-click to reset." aria-label="Resize outline"></div>
+      <div id="scroll"><div id="msgs"></div></div>
+      <div id="lvg2" class="lvgrip" role="separator" aria-orientation="vertical" tabindex="0" title="Drag to resize. Double-click to reset." aria-label="Resize questions"></div>
+      <aside id="lvQ" aria-label="My questions">
+        <div class="lvph"><b>My Questions</b><small>Your questions in this lesson and across the course.</small></div>
+        <input id="lvSearch" type="search" placeholder="Find a question, answer or passage" autocomplete="off" aria-label="Search questions">
+        <div class="lvtabs" role="group" aria-label="Scope"><button type="button" data-lvtab="this" class="on">This lesson</button><button type="button" data-lvtab="all">All lessons</button></div>
+        <div class="lvmeta"><span id="lvCount"></span><label>Sort <select id="lvSort"><option value="sec">By section</option><option value="new">Newest</option><option value="old">Oldest</option></select></label></div>
+        <div id="lvList"></div>
+        <div id="lvAns" hidden></div>
+      </aside>
+    </div>
+    <footer id="composer">
+      <div id="tipbar" hidden><span class="tipic">Tip</span><span id="tipText"></span><span class="tipbtns"><button type="button" id="tipMore" hidden>Show me</button><button type="button" id="tipOk">Got it</button><button type="button" id="tipOff" title="Turn tips off (you can turn them back on in Settings)">Turn off tips</button></span></div>
+      <div id="replyChip" hidden></div>
+      <div id="attRow" hidden></div>
+      <div id="modRow"><label><svg class="bi" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>Module <select id="modSel"></select></label><button id="modelPill" type="button" title="Provider and model. Click to change."></button></div>
+      <div class="row">
+        <button id="attBtn" type="button" aria-label="Attach files" title="Attach files: images, PDFs, text and code (or drop or paste them)"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5l-7.6 7.6a5 5 0 0 1-7.1-7.1l8-8a3.4 3.4 0 0 1 4.8 4.8l-8 8a1.8 1.8 0 0 1-2.5-2.5l7.3-7.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <input id="fileIn" type="file" multiple hidden>
+        <button id="tuneBtn" type="button" aria-label="Chat settings" title="Settings for this chat: instructions, temperature, length"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><circle cx="16" cy="7" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="17" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+        <button id="cmpBtn" type="button" aria-label="Compare models" title="Ask the same question to 2 or 3 models side by side"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6v14H4zM14 5h6v14h-6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+        <textarea id="input" rows="2" placeholder="Message. Enter to send, Shift+Enter for a new line"></textarea>
+        <button id="sendBtn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L3 10.5l7 2.5 2.5 7L21 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span id="sendLbl">Send</span></button>
+      </div>
+    </footer>
+  </main>
+</div>
+
+<div id="toast" hidden></div>
+<div id="modelMenu" hidden></div>
+<div id="tuneMenu" hidden>
+  <div class="mm-title">This chat only</div>
+  <label>Extra instructions <textarea id="tSys" rows="3" placeholder="For example: teach me step by step and quiz me at the end"></textarea></label>
+  <label class="tline"><span><input id="tTempOn" type="checkbox"> Temperature <b id="tTempVal">default</b></span><input id="tTemp" type="range" min="0" max="1" step="0.1" value="1" disabled></label>
+  <label>Max answer length (tokens) <input id="tMax" type="number" min="1" step="100" placeholder="Provider default"></label>
+  <div class="tfoot"><span class="hint">Lower temperature is more focused. Leave it off unless you want to change it.</span><button type="button" id="tReset">Reset</button></div>
+</div>
+
+<div id="chatMenu" hidden>
+  <button type="button" data-m="pin"></button>
+  <button type="button" data-m="ren">Rename</button>
+  <button type="button" data-m="hls">Highlights and questions</button>
+  <button type="button" data-m="quiz">Quiz me on this chat</button>
+  <button type="button" data-m="md">Copy as Markdown</button>
+  <button type="button" data-m="dl">Download as .md file</button>
+  <div class="mm-title">Move to</div>
+  <button type="button" data-m="mv:">My Threads</button>
+  <button type="button" data-m="mv:courses">Courses</button>
+  <button type="button" data-m="mv:research">Research</button>
+  <button type="button" data-m="mv:projects">Projects</button>
+  <button type="button" data-m="mv:imported">From claude.ai</button>
+  <button type="button" data-m="mv:archived">Archived</button>
+  <button type="button" data-m="del" class="dangerb">Delete</button>
+</div>
+
+<dialog id="renDlg">
+  <h3>Rename chat</h3>
+  <label>Name <input id="renName" autocomplete="off"></label>
+  <div class="dlg-actions"><button type="button" id="renCancel">Cancel</button><button type="button" id="renSave" class="primary">Save</button></div>
+</dialog>
+
+<button id="askPop" type="button" hidden>Ask about this</button>
+<div id="hlPop" hidden>
+  <button type="button" class="sw sw-y" data-hl="y" title="Key point" aria-label="Highlight yellow: key point"></button>
+  <button type="button" class="sw sw-g" data-hl="g" title="Definition / got it" aria-label="Highlight green: definition"></button>
+  <button type="button" class="sw sw-p" data-hl="p" title="Confusing, review again" aria-label="Highlight pink: review again"></button>
+  <button type="button" class="sw sw-b" data-hl="b" title="Remember (test / exam)" aria-label="Highlight blue: remember"></button>
+  <button type="button" class="sw sw-x" data-hl="x" title="Remove highlight" aria-label="Remove highlight" hidden>✕</button>
+</div>
+
+
+<div id="appMenu" hidden role="menu">
+  <button type="button" data-ma="newchat" role="menuitem">New chat<kbd>Alt+N</kbd></button>
+  <button type="button" data-ma="newcourse" role="menuitem">New course</button>
+  <button type="button" data-ma="resume" role="menuitem">Resume learning<kbd>Alt+R</kbd></button>
+  <button type="button" data-ma="revise" role="menuitem">Revision cards<kbd>Alt+V</kbd></button>
+  <button type="button" data-ma="search" role="menuitem">Search chats<kbd>Ctrl+K</kbd></button>
+  <div class="am-sep"></div>
+  <button type="button" class="am-grp" data-amtog="chat" aria-expanded="false">This chat<span class="am-ch">&#9656;</span></button>
+  <div class="am-sub" data-amsub="chat" hidden>
+  <button type="button" data-ma="rename" role="menuitem">Rename this chat</button>
+  <button type="button" data-ma="smarttitles" role="menuitem">Give this chat's questions descriptive titles</button>
+  <button type="button" data-ma="copymd" role="menuitem">Copy chat as Markdown</button>
+  <button type="button" data-ma="dlmd" role="menuitem">Download chat as .md file</button>
+  <button type="button" data-ma="compare" role="menuitem">Compare models side by side</button>
+  <button type="button" data-ma="quiz" role="menuitem">Quiz me on this chat</button>
+  <button type="button" data-ma="highlights" role="menuitem">Highlights and questions<kbd>Alt+H</kbd></button>
+  </div>
+  <button type="button" class="am-grp" data-amtog="view" aria-expanded="false">View<span class="am-ch">&#9656;</span></button>
+  <div class="am-sub" data-amsub="view" hidden>
+  <button type="button" data-ma="timeline" role="menuitem">Timeline view</button>
+  <button type="button" data-ma="grouped" role="menuitem">Grouped view<kbd>Alt+T</kbd></button>
+  <button type="button" data-ma="lesson" role="menuitem">Lesson view<kbd>Alt+L</kbd></button>
+  <button type="button" data-ma="collapse" role="menuitem">Collapse or expand answers<kbd>Alt+E</kbd></button>
+  <button type="button" data-ma="sidebar" role="menuitem">Hide or show the sidebar<kbd>Alt+B</kbd></button>
+  <button type="button" data-ma="sbreset" role="menuitem">Reset sidebar width</button>
+  </div>
+  <button type="button" class="am-grp" data-amtog="theme" aria-expanded="false">Theme<span class="am-ch">&#9656;</span></button>
+  <div class="am-sub" data-amsub="theme" hidden>
+  <div class="am-themes"><span>Theme</span><button type="button" data-theme-pick="auto">Auto</button><button type="button" data-theme-pick="neon">Neon</button><button type="button" data-theme-pick="glass">Glass</button><button type="button" data-theme-pick="obsidian">Obsidian</button><button type="button" data-theme-pick="arctic">Arctic</button><button type="button" data-theme-pick="circuit">Circuit</button><button type="button" data-theme-pick="atlas">Atlas</button><button type="button" data-theme-pick="lagoon">Lagoon</button><button type="button" data-theme-pick="deepsea">Deep Sea</button><button type="button" data-theme-pick="pastel">Pastel</button><button type="button" data-theme-pick="quest">Quest</button><button type="button" data-theme-pick="playground">Playground</button><button type="button" data-theme-pick="plain">Plain</button></div>
+  </div>
+  <button type="button" class="am-grp" data-amtog="data" aria-expanded="false">Backup and import<span class="am-ch">&#9656;</span></button>
+  <div class="am-sub" data-amsub="data" hidden>
+  <button type="button" data-ma="backup" role="menuitem">Download backup of all chats</button>
+  <button type="button" data-ma="restore" role="menuitem">Restore from backup&hellip;</button>
+  <button type="button" data-ma="import" role="menuitem">Import from claude.ai export&hellip;</button>
+  </div>
+  <button type="button" class="am-grp" data-amtog="help" aria-expanded="false">Help<span class="am-ch">&#9656;</span></button>
+  <div class="am-sub" data-amsub="help" hidden>
+  <button type="button" data-ma="help" role="menuitem">How to use TeqThread<kbd>F1</kbd></button>
+  <button type="button" data-ma="tour" role="menuitem">Quick tour</button>
+  <button type="button" data-ma="keys" role="menuitem">Keyboard shortcuts<kbd>?</kbd></button>
+  <button type="button" data-ma="demo" role="menuitem">See the demo chat</button>
+  <button type="button" data-ma="getstarted" role="menuitem">Get started: add a free key or a model&hellip;</button>
+  </div>
+  <div class="am-sep"></div>
+  <button type="button" data-ma="settings" role="menuitem">Settings<kbd>Ctrl+,</kbd></button>
+</div>
+<dialog id="startDlg" class="wide">
+  <h3>Get an AI to talk to</h3>
+  <p class="hint">TeqThread needs a model to answer you. Pick whichever is easiest. You can come back any time from Menu &gt; Get started.</p>
+  <section class="gsc" id="gsKey">
+    <h4>1. Use a free key <small>about 2 minutes</small></h4>
+    <p class="hint">A key is like a password that lets TeqThread use a company&rsquo;s AI for free, within daily limits. Open the page, sign in, create a key, and paste it here.</p>
+    <div class="gsrow"><select id="gsProv" aria-label="Provider"></select><a id="gsGet" href="#" target="_blank" rel="noopener" class="gslink">Get a free key</a></div>
+    <p id="gsProvHint" class="hint"></p>
+    <div class="gsrow"><input id="gsKeyIn" type="password" autocomplete="off" placeholder="Paste the key here" aria-label="API key"><button type="button" id="gsKeySave" class="primary">Check and save</button></div>
+    <p id="gsKeyMsg" class="hint" aria-live="polite"></p>
+  </section>
+  <section class="gsc" id="gsOr">
+    <h4>2. Sign in with OpenRouter <small>no key to copy</small></h4>
+    <p class="hint">OpenRouter gives access to several free models (about 20 requests a minute and 50 a day, less reliable at busy times). Sign in on their site and it shows a short code. Paste the code here.</p>
+    <div class="gsrow"><button type="button" id="gsOrGo">Sign in with OpenRouter</button></div>
+    <div class="gsrow" id="gsOrStep" hidden><input id="gsOrCode" autocomplete="off" placeholder="Paste the code OpenRouter shows you" aria-label="OpenRouter code"><button type="button" id="gsOrFinish" class="primary">Finish</button></div>
+    <p id="gsOrMsg" class="hint" aria-live="polite"></p>
+  </section>
+  <section class="gsc" id="gsLocal">
+    <h4>3. Run a model on this device <small>no account, works offline after the download</small></h4>
+    <div class="gswarn"><b>Before you download:</b> models are big files (0.3 to 5 GB each) that stay on your drive until you remove them. Small models run on your own computer, so they are slower and make more mistakes than the online ones, and they can make a laptop warm and loud while they answer. They are good for trying the app and for simple questions, not for lessons you need to be right.</div>
+    <p id="gsSys" class="hint"></p>
+    <div class="lvtabs gstabs" role="group" aria-label="How to run it"><button type="button" data-gst="web" class="on">In this window</button><button type="button" data-gst="oll">With Ollama</button></div>
+    <div id="gsWeb"></div>
+    <div id="gsOll" hidden></div>
+  </section>
+  <div class="dlg-actions"><button type="button" id="gsClose">Close</button></div>
+</dialog>
+<dialog id="keysDlg">
+  <h3>Keyboard shortcuts</h3>
+  <table class="keys">
+    <tr><td><kbd>Enter</kbd></td><td>Send your message</td></tr>
+    <tr><td><kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>New line in the message box</td></tr>
+    <tr><td><kbd>/</kbd></td><td>Jump to the message box</td></tr>
+    <tr><td><kbd>Alt</kbd>+<kbd>N</kbd></td><td>New chat</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Search all chats</td></tr>
+    <tr><td><kbd>Alt</kbd>+<kbd>T</kbd></td><td>Switch between Timeline and Grouped</td></tr>
+    <tr><td><kbd>Alt</kbd>+<kbd>L</kbd></td><td>Lesson view (outline, lesson, your questions)</td></tr>
+    <tr><td><kbd>Alt</kbd>+<kbd>E</kbd></td><td>Collapse or expand all answers</td></tr>
+    <tr><td><kbd>Alt</kbd>+<kbd>H</kbd></td><td>Highlights and questions list</td></tr>
+    <tr><td><kbd>Alt</kbd>+<kbd>B</kbd></td><td>Hide or show the sidebar</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>,</kbd></td><td>Settings</td></tr>
+    <tr><td><kbd>F1</kbd></td><td>Help guide</td></tr>
+    <tr><td><kbd>?</kbd></td><td>This list</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>Close a menu, box or the tour</td></tr>
+  </table>
+  <p class="hint">On a Mac, use Option instead of Alt and Cmd instead of Ctrl.</p>
+  <div class="dlg-actions"><button type="button" id="keysClose" class="primary">Close</button></div>
+</dialog>
+
+<dialog id="impDlg" class="wide">
+  <h3>Import from claude.ai</h3>
+  <p class="hint">In claude.ai go to Settings > Privacy > Export data. Open the email link, then pick the downloaded <b>.zip</b> (or the <b>conversations.json</b> inside it) here. Everything stays on this device.</p>
+  <div class="pickrow"><input id="impFile" type="file" accept=".zip,.json,application/zip,application/json"><span id="impStatus" class="hint"></span></div>
+  <div id="impBox" hidden>
+    <div class="pickrow"><input id="impFind" type="search" placeholder="Search titles" autocomplete="off"><button type="button" id="impNewest">Select newest 25</button><button type="button" id="impNone">Clear</button></div>
+    <p id="impMeter" class="hint"></p>
+    <div id="impList"></div>
+  </div>
+  <div class="dlg-actions"><button type="button" id="impCancel">Close</button><button type="button" id="impGo" class="primary" disabled>Import selected</button></div>
+</dialog>
+<dialog id="cmpDlg" class="wide xl">
+  <h3>Compare models</h3>
+  <label>Question <textarea id="cmpQ" rows="3" placeholder="Ask the same thing to each model"></textarea></label>
+  <label class="chk"><input id="cmpHist" type="checkbox"> Include this chat's earlier messages as context</label>
+  <div id="cmpPick" class="cmppick"></div>
+  <div class="pickrow"><button type="button" id="cmpRun" class="primary">Ask them</button><button type="button" id="cmpStop" hidden>Stop</button><span id="cmpNote" class="hint"></span></div>
+  <div id="cmpCols" class="cmpcols"></div>
+  <div class="dlg-actions"><button type="button" id="cmpClose">Close</button></div>
+</dialog>
+<dialog id="tocDlg" class="wide">
+  <h3 id="tocTitle">Contents</h3>
+  <p id="tocGoal" class="hint"></p>
+  <div id="tocProg"></div>
+  <div id="tocList" class="toc big"></div>
+  <div class="dlg-actions"><button type="button" id="tocClose">Close</button></div>
+</dialog>
+<dialog id="revDlg" class="wide">
+  <h3 id="revTitle">Revision cards</h3>
+  <div id="revBody"></div>
+  <div class="dlg-actions"><button type="button" id="revClose">Close</button></div>
+</dialog>
+<dialog id="quizDlg" class="wide">
+  <h3 id="quizTitle">Quiz</h3>
+  <div id="quizBody"></div>
+  <div class="dlg-actions"><button type="button" id="quizClose">Close</button></div>
+</dialog>
+<div id="tour" hidden><div id="tourHole"></div><div id="tourCard"><div id="tourStep"></div><h4 id="tourTitle"></h4><p id="tourText"></p><div class="tourbtns"><button type="button" id="tourSkip">Skip</button><span class="sp"></span><button type="button" id="tourBack">Back</button><button type="button" id="tourNext" class="primary">Next</button></div></div></div>
+<dialog id="helpDlg" class="wide">
+  <div class="helpwrap">
+    <nav id="helpNav">
+      <button type="button" data-h="start" class="on">1. Get started</button>
+      <button type="button" data-h="ask">2. Ask about one part</button>
+      <button type="button" data-h="thread">3. Replies and topics</button>
+      <button type="button" data-h="study">4. Study: Lessonline and highlights</button>
+      <button type="button" data-h="tools">5. Models, files, search</button>
+      <button type="button" data-h="save">6. Backup and sync</button>
+      <button type="button" data-h="fix">7. If something goes wrong</button>
+    </nav>
+    <div id="helpBody">
+      <section data-h="start">
+        <h3>Get started</h3>
+        <ol>
+          <li><b>Get a free key.</b> Open Settings. Pick a provider (Google Gemini is the easiest free one) and press <b>Get a key</b> under the key box. Paste the key. It is stored on this device only.</li>
+          <li><b>Pick a model.</b> Press <b>Load available models</b>, then choose one from the list.</li>
+          <li><b>Optional:</b> under Provider, choose a fallback. If your main provider runs out of free requests, TeqThread retries on the fallback.</li>
+          <li><b>Ask.</b> Type in the box at the bottom. <b>Enter</b> sends, <b>Shift+Enter</b> makes a new line.</li>
+        </ol>
+        <p>No key yet? Press <b>See how it works</b> below to try a demo chat that needs no key.</p>
+        <p><button type="button" class="primary" data-demo>See how it works</button> <button type="button" data-tour>Take the quick tour</button></p>
+      </section>
+      <section data-h="ask" hidden>
+        <h3>Ask about one part of an answer</h3>
+        <p>This is what TeqThread is for. Instead of asking a new question at the bottom and scrolling back later, you ask right where you are confused, and the answer appears <b>directly under that spot</b>.</p>
+        <ul>
+          <li><b>Click a line of code.</b> The ask box opens for just that line.</li>
+          <li><b>Hover a paragraph, bullet or heading</b> and click the small <b>Ask</b> tag at its right edge.</li>
+          <li><b>Highlight any words.</b> Press <b>Ask about this</b> next to the colors.</li>
+        </ul>
+        <p>Then press <b>Explain</b>, <b>Clarify</b> or <b>Simplify</b>, or type your own question. Side answers have a purple edge. The text you asked about is underlined in purple, and clicking it jumps to the answer.</p>
+        <p>You can ask about a side answer too. Threads can go as deep as you like.</p>
+      </section>
+      <section data-h="thread" hidden>
+        <h3>Replies and topics</h3>
+        <ul>
+          <li><b>Reply</b> (button on any message) keeps a follow-up with its topic, even if you ask other things in between. The reply shows a chip like "re: #3".</li>
+          <li><b>Timeline</b> shows messages in the order you asked them. <b>Grouped</b> puts each topic together. Switch in the top bar.</li>
+          <li><b>Collapse answers</b> shrinks every answer to a one-line summary so you can scan a long chat. Click a summary to open it again.</li>
+          <li><b>Move</b> sends a message to a different topic.</li>
+          <li>The numbered line on the left is the chat in order. The <b>+</b> on it starts a reply.</li>
+          <li><b>Colors find your questions fast:</b> blue is a new question, teal is a follow-up (Reply), purple is a side question about part of an answer.</li>
+        </ul>
+        <p>Underneath, the chat is still a normal conversation in time order. Only the display is rearranged.</p>
+      </section>
+      <section data-h="study" hidden>
+        <h3>Study: Lessonline and highlights</h3>
+        <p><b>Lessonline (courses).</b> Lessonline is TeqThread's study mode. Press <b>New course</b>, say what you want to learn, and the model builds modules. Ask questions inside a module and only that module's conversation is sent, so it stays focused. You can also ask the model to write more lessons.</p>
+        <p><b>Highlights.</b> Select text and pick a color. Each color has one meaning:</p>
+        <ul>
+          <li><b>Yellow:</b> key point</li>
+          <li><b>Green:</b> definition, or something you've got</li>
+          <li><b>Pink:</b> confusing, review again</li>
+          <li><b>Blue:</b> remember for the test</li>
+          <li><b>Purple:</b> something you asked about (added for you)</li>
+        </ul>
+        <p>Click a highlight to change its color or remove it. Open a chat's <b>"..."</b> menu and choose <b>Highlights and questions</b> to review everything, filtered by color. Click a row to jump back to it.</p>
+        <p><b>Study loop that works:</b> read an answer, highlight the key points in yellow, ask about every part you don't get, mark what is still unclear in pink, and review the pink list the next day.</p>
+      </section>
+      <section data-h="tools" hidden>
+        <h3>Models, files, search</h3>
+        <ul>
+          <li><b>Model per chat.</b> The pill above the message box (or the name in the top bar) changes the provider and model for this chat only.</li>
+          <li><b>Tuning.</b> The sliders button beside the box sets extra instructions, temperature and maximum length for this chat.</li>
+          <li><b>Attach files.</b> Use the paperclip, drag files in, or paste an image. Up to 5 files: images up to 5 MB, PDFs up to 20 MB (Claude and Gemini only), text and code up to 500 KB.</li>
+          <li><b>Compare models.</b> The two-columns button beside the message box asks the same question to up to 3 models at once, with timings. Press <b>Use this answer</b> to keep one in your chat.</li>
+          <li><b>Quiz me.</b> Every module has a <b>Quiz me</b> button (and a chat's "..." menu has one too). The model writes multiple-choice questions from what you covered, scores you, and can teach the ones you missed.</li>
+          <li><b>Search.</b> <b>Ctrl+K</b> searches titles, questions and answers across every chat.</li>
+          <li><b>Folders.</b> A chat's "..." menu has <b>Move to</b>: My Threads, Courses, Research, Projects, From claude.ai, Archived. Pin keeps a chat at the top.</li>
+          <li><b>Shortcuts and course contents.</b> Any chat that has topics gets a small list button in the sidebar. It expands into shortcuts to each topic, the questions you asked under the one you are in, and your highlights. In a course it also shows progress. A course lists every module with your progress: a number, a green tick once the lesson is written, and your last quiz score. Under the module you are in, the questions you ask (and side threads, marked with an arrow) are listed as you go. Click any of them to jump to it. The list icon in the chat header opens the same contents in a larger view.</li>
+          <li><b>Resize the sidebar.</b> Drag the thin bar on its right edge, press the arrow keys on it, or double-click it to reset. <b>Alt+B</b> hides or shows it.</li>
+          <li><b>Menu button</b> (top left) has File, View and Help in one place. Press <b>?</b> for all keyboard shortcuts, and <b>/</b> to jump to the message box.</li>
+          <li><b>Themes.</b> Click the theme button at the bottom of the sidebar.</li>
+        </ul>
+      </section>
+      <section data-h="save" hidden>
+        <h3>Backup and sync</h3>
+        <p>Chats live on this device only. Settings has a Backup section:</p>
+        <ul>
+          <li><b>Download backup</b> saves everything to a file. <b>Restore from backup</b> merges a file back in.</li>
+          <li><b>Desktop app:</b> a backup is saved automatically once a day, and the newest 14 are kept.</li>
+          <li><b>Sync through Google:</b> in the desktop app, press <b>Choose backup folder</b> and pick a folder inside Google Drive for desktop. Do the same on your other computer, then press <b>Merge from other computers</b> there.</li>
+                  <li><b>Bring in your claude.ai chats.</b> In claude.ai: Settings, Privacy, Export data. Open the emailed link, then use Settings > Backup > Import from claude.ai export and pick the zip. Browser storage is limited, so the dialog shows how much room is left. Choose the chats you care about.</li>
+        </ul>
+        <p>API keys are never put in a backup.</p>
+      </section>
+      <section data-h="fix" hidden>
+        <h3>If something goes wrong</h3>
+        <ul>
+          <li><b>405 or "web page, not an API":</b> the Base URL is wrong. Open Settings and clear it to use the provider's default.</li>
+          <li><b>404 or "model not found":</b> the model was retired. Press <b>Load available models</b> and pick a current one.</li>
+          <li><b>429 or "rate limit":</b> you used up the free allowance. Wait a minute, or set a fallback provider in Settings.</li>
+          <li><b>401 or "invalid key":</b> the key was pasted wrong or belongs to a different provider.</li>
+          <li><b>Nothing happens when I click a line:</b> click the code itself, not the toolbar above it. Or highlight the text instead.</li>
+        </ul>
+        <p>Press <b>Retry</b> on any failed message to send it again.</p>
+      </section>
+    </div>
+  </div>
+  <div class="dlg-actions"><button type="button" id="helpClose" class="primary">Close</button></div>
+</dialog>
+<dialog id="hlDlg">
+  <h3>Highlights</h3>
+  <div id="hlFilter"></div>
+  <div id="hlList"></div>
+  <div class="dlg-actions"><button type="button" id="hlClose" class="primary">Close</button></div>
+</dialog>
+<div id="askBox" hidden>
+  <div id="askQuote"></div>
+  <div class="askrow">
+    <button type="button" data-q="Explain this part.">Explain</button>
+    <button type="button" data-q="Clarify this part.">Clarify</button>
+    <button type="button" data-q="Explain this part in simpler terms.">Simplify</button>
+  </div>
+  <div class="askrow">
+    <input id="askInput" placeholder="Or type your own question">
+    <button id="askSend" type="button">Ask</button>
+  </div>
+  <div id="askNote"></div>
+</div>
+
+<dialog id="courseDlg">
+  <h3>New course <small class="lname">Lessonline</small></h3>
+  <p class="hint">Describe what you want to learn. The model designs the modules. Open any module to have it write the lesson, then ask questions inside it.</p>
+  <label>What do you want to learn? <textarea id="cGoal" rows="3" placeholder="For example: Python for beginners, with small projects"></textarea></label>
+  <label>Level <select id="cLevel"><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select></label>
+  <label>Number of modules <select id="cCount"><option>4</option><option>6</option><option selected>8</option><option>10</option><option>12</option></select></label>
+  <label>Notes (optional) <textarea id="cNotes" rows="3" placeholder="Paste a syllabus, a chapter list or your own notes"></textarea></label>
+  <div class="srcbox">
+    <div class="srchead"><b>Source files (optional)</b><button type="button" id="cPick">Add files</button><input type="file" id="cFileIn" multiple hidden></div>
+    <div id="cDrop" class="srcdrop" tabindex="0">Drop files here, or press Add files. Text, code, PDF, Word, PowerPoint, Excel, EPUB and images work. Videos do not. You can also add web pages below.</div>
+    <div class="srcurl"><input id="cUrl" placeholder="Or paste a web address, for example https://en.wikipedia.org/wiki/Mitochondrion" inputmode="url" autocomplete="off"><button type="button" id="cUrlAdd">Add page</button></div>
+    <div id="cFileList" class="srclist"></div>
+    <p id="cFileNote" class="hint"></p>
+  </div>
+  <p id="cNote" class="hint"></p>
+  <div class="dlg-actions"><button type="button" id="cCancel">Cancel</button><button type="button" id="cGo" class="primary">Design course</button></div>
+</dialog>
+
+<dialog id="srcDlg">
+  <h3>Source files</h3>
+  <p class="hint">Your files stay on this device. Each lesson and answer in this course pulls the most relevant parts of them.</p>
+  <div class="srcurl"><input id="sUrl" placeholder="Paste a web address" inputmode="url" autocomplete="off"><button type="button" id="sUrlAdd">Add page</button></div>
+  <div id="sFileList" class="srclist"></div>
+  <div id="sDrop" class="srcdrop" tabindex="0">Drop files here, or press Add files. Videos do not work.</div>
+  <p id="sNote" class="hint"></p>
+  <div class="dlg-actions"><button type="button" id="sPick">Add files</button><input type="file" id="sFileIn" multiple hidden><button type="button" id="sClose" class="primary">Done</button></div>
+</dialog>
+
+<dialog id="modDlg">
+  <h3 id="modTitle">New module</h3>
+  <label>Name <input id="mName" placeholder="For example: Module 3, Loops"></label>
+  <label>Instructions for the model (optional) <textarea id="mPrompt" rows="3" placeholder="For example: Explain like I am new to this, and quiz me at the end"></textarea></label>
+  <div class="dlg-actions"><button type="button" id="mCancel">Cancel</button><button type="button" id="mSave" class="primary">Save</button></div>
+</dialog>
+
+<dialog id="mvDlg">
+  <h3>Move to a module</h3>
+  <p class="hint">Moves this message and everything that follows from it, including side threads.</p>
+  <label>Move to <select id="mvSel"></select></label>
+  <label id="mvNewWrap" hidden>New module name <input id="mvName" placeholder="Module name"></label>
+  <div class="dlg-actions"><button type="button" id="mvCancel">Cancel</button><button type="button" id="mvGo" class="primary">Move</button></div>
+</dialog>
+
+<dialog id="dlg">
+  <form id="settingsForm" method="dialog">
+    <h3>Settings</h3>
+    <p id="dlgNote" class="note" hidden></p>
+    <label>Provider <select id="fProvider"></select></label>
+    <label>If this provider is rate-limited or down, try <select id="fFallback"></select></label>
+    <label>API key <input id="fKey" type="password" autocomplete="off" placeholder="Stored on this device only"></label>
+    <p id="keyHelp" class="keyhelp" hidden></p>
+    <label>Model <input id="fModel" autocomplete="off" list="modelList" placeholder="Model name"></label>
+    <datalist id="modelList"></datalist>
+    <div class="pickrow"><button type="button" id="loadModels">Load available models</button><button type="button" id="clearModel" title="Empty the model fields for this provider. Your API key stays.">Clear model</button><button type="button" id="testModel" title="Sends one tiny message to check this model really answers">Test this model</button><span id="modelStatus"></span></div>
+    <label id="pickWrap" hidden>Pick a model <select id="fPick"></select></label>
+    <label id="pickHWrap" hidden>Pick a helper model <select id="fPickH"></select></label>
+    <label>Base URL <input id="fBase" autocomplete="off" placeholder="Leave blank for the default"></label>
+    <label>Helper model (summaries and topic titles) <input id="fHelper" autocomplete="off" placeholder="A small, cheap model"></label>
+    <label>System prompt <textarea id="fSystem" rows="3" placeholder="Optional standing instructions"></textarea></label>
+    <label class="chk"><input id="fAI" type="checkbox"> Write short model summaries for collapsed answers</label>
+    <label class="chk"><input id="fTitle" type="checkbox"> Name new topics with the helper model</label>
+    <label class="chk"><input id="fSmart" type="checkbox"> Give vague questions a descriptive title (uses the helper model)</label>
+    <label class="chk"><input id="fType" type="checkbox"> Typewriter effect: type answers out smoothly as they arrive</label>
+    <label>Reading width <select id="fRW"><option value="cozy">Cozy (narrow)</option><option value="wide">Wide (default)</option><option value="full">Extra wide</option></select></label>
+    <label>Side-question style <select id="fQS"><option value="soft">Soft (calm, one color)</option><option value="editorial">Editorial (serif questions)</option><option value="bold">Bold (original)</option></select></label>
+    <label>Theme <select id="fTheme"><option value="auto">Auto (follows your system)</option><option value="neon">Neon glass (dark)</option><option value="glass">Glass light</option><option value="obsidian">Obsidian (black and gold)</option><option value="arctic">Arctic (light blue)</option><option value="circuit">Circuit (dark green)</option><option value="atlas">Atlas (warm paper)</option><option value="lagoon">Lagoon (dark purple-teal)</option><option value="deepsea">Deep Sea (dark navy)</option><option value="pastel">Pastel (light, playful)</option><option value="quest">Quest (dark, game art)</option><option value="playground">Playground (light, school art)</option><option value="plain">Plain</option></select></label>
+    <label class="chk"><input id="fFx" type="checkbox"> Reduce effects (no blur or glow)</label>
+    <label class="chk"><input id="fTips" type="checkbox"> Show tips as I go</label>
+    <label class="chk"><input id="fTell" type="checkbox"> Tell the model which message I'm replying to</label>
+    <fieldset class="bk">
+      <legend>Backup</legend>
+      <p class="hint">Chats live only on this device. A backup is a single file you can keep anywhere. API keys are never included.</p>
+      <label class="chk"><input id="bkFiles" type="checkbox" checked> Include attached files</label>
+      <div class="pickrow"><button type="button" id="bkDownload">Download backup</button><button type="button" id="bkRestore">Restore from backup…</button><input id="bkFile" type="file" accept=".json,application/json" hidden></div>
+      <div class="pickrow"><button type="button" id="impOpen">Import from claude.ai export…</button></div>
+      <div id="bkDesk" hidden>
+        <label class="chk"><input id="bkAuto" type="checkbox"> Back up automatically once a day</label>
+        <div class="pickrow"><button type="button" id="bkNow">Back up now</button><button type="button" id="bkOpen">Open backup folder</button></div>
+        <div class="pickrow"><button type="button" id="bkChoose">Choose backup folder…</button><button type="button" id="bkReset">Use default folder</button><button type="button" id="bkMerge">Merge from other computers</button></div>
+        <p class="hint">To sync through Google: install Google Drive for desktop, choose a folder inside it here, and do the same on your other computer. Each computer saves its own file there. Press Merge to pull in chats and threads from the others. API keys are never saved.</p>
+      </div>
+      <p id="bkStatus" class="hint"></p>
+    </fieldset>
+    <fieldset class="bk">
+      <legend>Diagnostics</legend>
+      <p class="hint">Shows which provider and model each recent request really used. Your API keys are never included.</p>
+      <div class="pickrow"><button type="button" id="diagShow">Show diagnostics</button><button type="button" id="diagReq" title="See exactly what the last question sent to the model">Show last request</button><button type="button" id="diagCopy" hidden>Copy</button></div>
+      <pre id="diagOut" hidden></pre>
+    </fieldset>
+    <p id="saveNote" class="hint" hidden></p>
+    <div class="dlg-actions">
+      <button type="button" id="dlgCancel">Cancel</button>
+      <button type="submit" id="dlgSave" value="save" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="skinArt" aria-hidden="true">
+  <i class="sa sa-chest"></i><i class="sa sa-building"></i><i class="sa sa-j1"></i><i class="sa sa-j2"></i><i class="sa sa-j3"></i><i class="sa sa-s1"></i><i class="sa sa-s2"></i><i class="sa sa-s3"></i><i class="sa sa-p1"></i><i class="sa sa-p2"></i>
+  <i class="sa sa-books"></i><i class="sa sa-bulb"></i><i class="sa sa-apple"></i><i class="sa sa-pencil"></i><i class="sa sa-sb"></i><i class="sa sa-sy"></i>
+  <div role="button" class="sa note note-y" id="noteResume" aria-label="Resume learning"><b>Pick up where you left off</b><span id="noteResumeT">Resume learning</span></div>
+  <div role="button" class="sa note note-g" id="noteRev" aria-label="Revision cards"><b id="noteRevN">Revision</b><span>Review your questions</span></div>
+</div>
+<script src="hl.js"></script>
+<script src="md.js"></script>
+<script src="providers.js"></script>
+<script src="local.js"></script>
+<script src="docs.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
