@@ -1261,3 +1261,12 @@ html[data-fx=off] .mp-art.spin svg{animation:none}
 .katex-display{margin:.7em 0;overflow-x:auto;overflow-y:hidden;padding:2px 0}
 .katex-display>.katex{white-space:nowrap}
 .mathraw{font-family:ui-monospace,Consolas,monospace;font-size:.92em;opacity:.85}
+
+/* diagrams the model drew (SVG) */
+.svgfig{border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:10px 0;background:var(--surface)}
+.svgfig .codebar{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--line)}
+.svgfig .codebar .codehint{flex:1}
+.svgfig .pic{background:#fff;padding:10px;text-align:center}
+.svgfig .pic img{width:min(100%,680px);height:auto;max-height:520px}
+.svgfig .svgsrc[hidden]{display:none}
+.svgfig .svgsrc .code{margin:0;border:0;border-top:1px solid var(--line);border-radius:0}

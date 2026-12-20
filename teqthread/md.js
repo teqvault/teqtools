@@ -63,6 +63,19 @@
       '</span><span class="codehint">Click a line to ask about it</span><button type="button" data-act="copy">Copy</button></div>' + body + '</div>';
   }
 
+  // A complete ```svg block is shown as a picture. It goes in an <img>, which cannot run scripts or load anything else.
+  function svgFigure(code, codeHtml, showCode) {
+    var s = code.trim();
+    if (!/^<svg[\s>]/i.test(s) || !/<\/svg>\s*$/i.test(s) || s.length > 250000) return '';
+    s = s.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '').replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*')/gi, '');
+    if (!/^<svg[^>]*\sxmlns=/i.test(s)) s = s.replace(/^<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+    var uri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
+    return '<div class="svgfig"><div class="codebar"><span>diagram</span><span class="codehint"></span>' +
+      '<button type="button" data-act="svgcode">' + (showCode ? 'Hide code' : 'Show code') + '</button></div>' +
+      '<div class="pic"><img alt="Diagram drawn by the model" src="' + uri + '"></div>' +
+      '<div class="svgsrc"' + (showCode ? '' : ' hidden') + '>' + codeHtml + '</div></div>';
+  }
+
   var SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 
   function cells(line) {
@@ -148,7 +161,9 @@
             codeSet[kk] = true;
           }
         }
-        out.push(codeBlock(code.join('\n'), m[1], insMap, markMap));
+        var cbHtml = codeBlock(code.join('\n'), m[1], insMap, markMap);
+        var fig = String(m[1]).toLowerCase() === 'svg' ? svgFigure(code.join('\n'), cbHtml, !!insMap) : '';
+        out.push(fig || cbHtml);
         continue;
       }
 

@@ -843,7 +843,7 @@
     if (chat.closed[e.topicId]) chat.closed[e.topicId] = false;
   }
 
-  const APP_VER = '0.32.0', reqLog = [];
+  const APP_VER = '0.33.0', reqLog = [];
   let lastReq = null;
   function logReq(cf, ex, res) { reqLog.push({ t: new Date().toLocaleTimeString(), pv: cf.provider, model: cf.model, ex: ex.n, res: res }); if (reqLog.length > 15) reqLog.shift(); }
   /* typewriter: reveal streamed text smoothly; ex.a always holds the full text */
@@ -1042,6 +1042,11 @@
       const cb = t.closest('.code');
       copyText(Array.from(cb.children).filter((x) => x.tagName === 'PRE').map((x) => x.textContent).join('\n'));
       t.textContent = 'Copied'; setTimeout(() => { t.textContent = 'Copy'; }, 1200);
+      return;
+    }
+    if (act === 'svgcode') {
+      const fg = t.closest('.svgfig'), sc = fg && fg.querySelector('.svgsrc');
+      if (sc) { sc.hidden = !sc.hidden; t.textContent = sc.hidden ? 'Show code' : 'Hide code'; }
       return;
     }
     if (act === 'demo') { loadDemo(); return; }
@@ -2209,7 +2214,7 @@
     $('#fSystem').value = settings.system || '';
     $('#fAI').checked = !!settings.aiSummaries;
     $('#fTitle').checked = !!settings.autoTitle;
-    $('#fSmart').checked = settings.smartTitles !== false; $('#fType').checked = settings.typewriter !== false; $('#fPlayer').checked = settings.player !== false; $('#fTick').checked = !!settings.onlyTicked; $('#fQS').value = settings.qstyle || 'soft'; $('#fRW').value = settings.rw || 'wide';
+    $('#fSmart').checked = settings.smartTitles !== false; $('#fType').checked = settings.typewriter !== false; $('#fPlayer').checked = settings.player !== false; $('#fTick').checked = !!settings.onlyTicked; $('#fDiag').checked = settings.diagrams !== false; $('#fQS').value = settings.qstyle || 'soft'; $('#fRW').value = settings.rw || 'wide';
     $('#fTell').checked = !!settings.tellReply;
     $('#fTips').checked = !settings.noTips;
     $('#fTheme').value = settings.theme || 'auto';
@@ -2351,7 +2356,7 @@
     settings.fallback = $('#fFallback').value;
     settings.aiSummaries = $('#fAI').checked;
     settings.autoTitle = $('#fTitle').checked;
-    settings.smartTitles = $('#fSmart').checked; settings.typewriter = $('#fType').checked; settings.player = $('#fPlayer').checked; settings.onlyTicked = $('#fTick').checked; settings.qstyle = $('#fQS').value; settings.rw = $('#fRW').value;
+    settings.smartTitles = $('#fSmart').checked; settings.typewriter = $('#fType').checked; settings.player = $('#fPlayer').checked; settings.onlyTicked = $('#fTick').checked; settings.diagrams = $('#fDiag').checked; settings.qstyle = $('#fQS').value; settings.rw = $('#fRW').value;
     settings.tellReply = $('#fTell').checked;
     settings.noTips = !$('#fTips').checked;
     settings.theme = $('#fTheme').value;
@@ -2414,6 +2419,7 @@
         (t ? '\nThe current module is: ' + t.title + (t.summary ? ' - ' + t.summary : '') + '.' : '') +
         '\nTeach clearly, build on earlier modules without repeating them, and use Markdown with fenced code blocks for code.');
     }
+    if (settings.diagrams !== false) parts.push('When a picture would explain something better than words (a flow, a structure, how parts connect), you may draw it as one complete SVG inside a fenced code block tagged svg. It is shown to the learner as a picture. Include a viewBox, a white or light background rectangle, dark strokes and text of at least 14px, short labels, and no scripts or outside links. Use it only when it really helps.');
     if (t && t.prompt) parts.push('Instructions for this module: ' + t.prompt);
     const sx = chat.course ? srcExcerpts(chat, ex, t) : '';
     if (sx) parts.push(sx);
