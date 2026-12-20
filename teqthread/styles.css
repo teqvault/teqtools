@@ -1255,3 +1255,9 @@ html[data-fx=off] .mp-art.spin svg{animation:none}
 .mp-n{display:none}
 #mp.big .mp-n{display:inline-block;min-width:26px;color:var(--muted)}
 @media (max-width:1559px){#mp.big{bottom:auto}}
+
+/* math (KaTeX) */
+.katex{font-size:1.1em}
+.katex-display{margin:.7em 0;overflow-x:auto;overflow-y:hidden;padding:2px 0}
+.katex-display>.katex{white-space:nowrap}
+.mathraw{font-family:ui-monospace,Consolas,monospace;font-size:.92em;opacity:.85}

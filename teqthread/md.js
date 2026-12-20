@@ -3,16 +3,36 @@
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
+  // Math: $x$, $$x$$, \(x\), \[x\]. Pulled out before the text is escaped, drawn with KaTeX when it is loaded.
+  var MATH = [
+    { re: /\$\$([\s\S]+?)\$\$/g, d: true },
+    { re: /\\\[([\s\S]+?)\\\]/g, d: true },
+    { re: /\\\(([\s\S]+?)\\\)/g, d: false },
+    { re: /\$(?![\s$])((?:\\.|[^$\\\n])+?)(?<![\s\\])\$(?!\d)/g, d: false }
+  ];
+  function mathHtml(tex, display) {
+    tex = tex.trim();
+    if (root.katex) {
+      try { return root.katex.renderToString(tex, { displayMode: display, throwOnError: false, output: 'html', strict: 'ignore', trust: false }); } catch (e) {}
+    }
+    return '<span class="mathraw">' + esc(display ? '$$' + tex + '$$' : '$' + tex + '$') + '</span>';
+  }
+
   function inline(s) {
-    var codes = [];
+    var codes = [], maths = [];
     s = s.replace(/`([^`\n]+)`/g, function (m, c) {
       codes.push(c);
       return '\u0000' + (codes.length - 1) + '\u0000';
+    });
+    s = s.replace(/\\\$/g, '\u0002');
+    MATH.forEach(function (x) {
+      s = s.replace(x.re, function (all, tex) { maths.push(mathHtml(tex, x.d)); return '\u0001' + (maths.length - 1) + '\u0001'; });
     });
     s = esc(s);
     s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
     s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+    s = s.replace(/\u0001(\d+)\u0001/g, function (m, i) { return maths[i]; }).replace(/\u0002/g, '$');
     return s.replace(/\u0000(\d+)\u0000/g, function (m, i) {
       var t = codes[i], c = '';
       if (/^(var|let|const|function|class|if|else|for|while|do|switch|case|break|continue|return|import|export|from|async|await|new|try|catch|throw|def|elif|in|of|this|self|typeof|void|yield|static|public|private|extends)$/.test(t)) c = 'ik';
@@ -52,6 +72,21 @@
   function render(src, opts) {
     opts = opts || {};
     var lines = String(src || '').replace(/\r/g, '').split('\n');
+    (function () { // a display formula written over several lines becomes one line
+      var res = [], fence = false;
+      for (var q = 0; q < lines.length; q++) {
+        var ln = lines[q];
+        if (/^```/.test(ln)) fence = !fence;
+        var t = ln.trim();
+        if (!fence && ((t.indexOf('$$') === 0 && t.split('$$').length === 2) || (t.indexOf('\\[') === 0 && t.indexOf('\\]') < 0))) {
+          var close = t.indexOf('$$') === 0 ? '$$' : '\\]', j = q + 1, buf = [t];
+          while (j < lines.length && lines[j].indexOf(close) < 0 && j - q < 40) { buf.push(lines[j].trim()); j++; }
+          if (j < lines.length && lines[j].indexOf(close) >= 0) { buf.push(lines[j].trim()); res.push(buf.join(' ')); q = j; continue; }
+        }
+        res.push(ln);
+      }
+      lines = res;
+    })();
     var out = [], para = [], list = null, i = 0, codeSet = {}, listSet = {};
 
     function flushP() {

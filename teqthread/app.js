@@ -843,7 +843,7 @@
     if (chat.closed[e.topicId]) chat.closed[e.topicId] = false;
   }
 
-  const APP_VER = '0.31.0', reqLog = [];
+  const APP_VER = '0.32.0', reqLog = [];
   let lastReq = null;
   function logReq(cf, ex, res) { reqLog.push({ t: new Date().toLocaleTimeString(), pv: cf.provider, model: cf.model, ex: ex.n, res: res }); if (reqLog.length > 15) reqLog.shift(); }
   /* typewriter: reveal streamed text smoothly; ex.a always holds the full text */
