@@ -843,7 +843,7 @@
     if (chat.closed[e.topicId]) chat.closed[e.topicId] = false;
   }
 
-  const APP_VER = '0.30.2', reqLog = [];
+  const APP_VER = '0.31.0', reqLog = [];
   let lastReq = null;
   function logReq(cf, ex, res) { reqLog.push({ t: new Date().toLocaleTimeString(), pv: cf.provider, model: cf.model, ex: ex.n, res: res }); if (reqLog.length > 15) reqLog.shift(); }
   /* typewriter: reveal streamed text smoothly; ex.a always holds the full text */
@@ -2145,6 +2145,7 @@
   function shownModels(id, list) {
     const bad = mBad(id), ok = mOk(id);
     let keep = list.filter((m) => !bad[m]);
+    if (settings.onlyTicked) return keep.filter((m) => ok[m]);
     if (!showAll(id)) { const slim = slimModels(id, keep); keep = keep.filter((m) => slim.indexOf(m) >= 0 || ok[m]); }
     return keep.filter((m) => ok[m]).concat(keep.filter((m) => !ok[m]));
   }
@@ -2166,12 +2167,15 @@
     const hs = $('#hiddenNote');
     if (hs) {
       const parts = [];
-      if (showAll(id)) parts.push('Showing every model. <button type="button" id="slimToggle">Show fewer</button>');
+      if (settings.onlyTicked) parts.push(ids.length ? 'Showing only the ' + ids.length + ' with a checkmark. <button type="button" id="tickToggle">Show all</button>' : 'No model here has a checkmark yet. Press Test this model on one, or <button type="button" id="tickToggle">show all</button>.');
+      else if (showAll(id)) parts.push('Showing every model. <button type="button" id="slimToggle">Show fewer</button>');
       else if (trimmed > 0) parts.push('Showing ' + ids.length + ' of ' + (all.length - hidden) + ' (older snapshots left out). <button type="button" id="slimToggle">Show all</button>');
       if (hidden) parts.push(hidden + ' hidden because they did not work. <button type="button" id="showHidden">Show them again</button>');
       hs.hidden = !parts.length; hs.innerHTML = parts.join('<br>');
     }
   }
+
+  $('#fTick').addEventListener('change', () => { settings.onlyTicked = $('#fTick').checked; store(LS.settings, settings); refreshPickers(draftProvider); });
 
   async function loadModels(auto) {
     const id = draftProvider, P = PROVIDERS[id];
@@ -2205,7 +2209,7 @@
     $('#fSystem').value = settings.system || '';
     $('#fAI').checked = !!settings.aiSummaries;
     $('#fTitle').checked = !!settings.autoTitle;
-    $('#fSmart').checked = settings.smartTitles !== false; $('#fType').checked = settings.typewriter !== false; $('#fPlayer').checked = settings.player !== false; $('#fQS').value = settings.qstyle || 'soft'; $('#fRW').value = settings.rw || 'wide';
+    $('#fSmart').checked = settings.smartTitles !== false; $('#fType').checked = settings.typewriter !== false; $('#fPlayer').checked = settings.player !== false; $('#fTick').checked = !!settings.onlyTicked; $('#fQS').value = settings.qstyle || 'soft'; $('#fRW').value = settings.rw || 'wide';
     $('#fTell').checked = !!settings.tellReply;
     $('#fTips').checked = !settings.noTips;
     $('#fTheme').value = settings.theme || 'auto';
@@ -2233,6 +2237,7 @@
   $('#loadModels').addEventListener('click', () => loadModels(false));
   $('#modelStatus').insertAdjacentHTML('afterend', '<p id="hiddenNote" class="hint" hidden></p>');
   $('#settingsForm').addEventListener('click', (ev) => {
+    if (ev.target.id === 'tickToggle') { settings.onlyTicked = false; $('#fTick').checked = false; store(LS.settings, settings); refreshPickers(draftProvider); }
     if (ev.target.id === 'slimToggle') { settings.allModels = settings.allModels || {}; settings.allModels[draftProvider] = !settings.allModels[draftProvider]; store(LS.settings, settings); refreshPickers(draftProvider); }
     if (ev.target.id === 'showHidden') { if (settings.modelBad) delete settings.modelBad[draftProvider]; store(LS.settings, settings); refreshPickers(draftProvider); }
   });
@@ -2346,7 +2351,7 @@
     settings.fallback = $('#fFallback').value;
     settings.aiSummaries = $('#fAI').checked;
     settings.autoTitle = $('#fTitle').checked;
-    settings.smartTitles = $('#fSmart').checked; settings.typewriter = $('#fType').checked; settings.player = $('#fPlayer').checked; settings.qstyle = $('#fQS').value; settings.rw = $('#fRW').value;
+    settings.smartTitles = $('#fSmart').checked; settings.typewriter = $('#fType').checked; settings.player = $('#fPlayer').checked; settings.onlyTicked = $('#fTick').checked; settings.qstyle = $('#fQS').value; settings.rw = $('#fRW').value;
     settings.tellReply = $('#fTell').checked;
     settings.noTips = !$('#fTips').checked;
     settings.theme = $('#fTheme').value;
@@ -3191,10 +3196,11 @@
       if (!list.length) return;
       any = true;
       const fullN = (modelCache[id] && modelCache[id].length ? modelCache[id] : (P.models || [])).filter((x) => !mBad(id)[x]).length;
-      h += '<div class="mgrp">' + logo(id) + '<span>' + esc(P.label) + '</span>' + (fullN > list.length || showAll(id) ? '<button type="button" class="mtog" data-allmodels="' + id + '">' + (showAll(id) ? 'show fewer' : 'show all ' + fullN) + '</button>' : '') + '</div>' +
+      h += '<div class="mgrp">' + logo(id) + '<span>' + esc(P.label) + '</span>' + (!settings.onlyTicked && (fullN > list.length || showAll(id)) ? '<button type="button" class="mtog" data-allmodels="' + id + '">' + (showAll(id) ? 'show fewer' : 'show all ' + fullN) + '</button>' : '') + '</div>' +
         list.map((x) => '<button type="button" class="mrow' + (id === cur.provider && x === cur.model ? ' on' : '') + '" data-pv="' + id + '" data-md="' + esc(x) + '">' + esc(mLabel(id, x)) + '</button>').join('');
     });
     if (!any) h += '<p class="hint" style="padding:6px 10px">Add an API key in Settings to pick a model.</p>';
+    if (settings.onlyTicked) h += '<p class="hint" style="padding:6px 10px">Showing only models with a checkmark. <button type="button" class="mtog" data-tickoff="1">Show all</button></p>';
     h += '<button type="button" class="mrow link" data-settings="1">Manage keys and models\u2026</button>';
     m.innerHTML = h; m._for = anchor;
     placeMenu(m, anchor, up);
@@ -3203,6 +3209,7 @@
   $('#modelMenu').addEventListener('click', (ev) => {
     const b = ev.target.closest('button'); if (!b) return;
     if (b.hasAttribute('data-settings')) { closePops(); openSettings(); return; }
+    if (b.hasAttribute('data-tickoff')) { const m = $('#modelMenu'), anchor = m._for; settings.onlyTicked = false; store(LS.settings, settings); m._for = null; openModelMenu(anchor); return; }
     if (b.hasAttribute('data-allmodels')) {
       const pid = b.getAttribute('data-allmodels'), m = $('#modelMenu'), anchor = m._for;
       settings.allModels = settings.allModels || {}; settings.allModels[pid] = !settings.allModels[pid]; store(LS.settings, settings);
