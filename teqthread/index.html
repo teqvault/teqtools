@@ -84,6 +84,7 @@
     </div>
     <footer id="composer">
       <div id="tipbar" hidden><span class="tipic">Tip</span><span id="tipText"></span><span class="tipbtns"><button type="button" id="tipMore" hidden>Show me</button><button type="button" id="tipOk">Got it</button><button type="button" id="tipOff" title="Turn tips off (you can turn them back on in Settings)">Turn off tips</button></span></div>
+      <div id="refBar" hidden></div>
       <div id="replyChip" hidden></div>
       <div id="attRow" hidden></div>
       <div id="modRow"><label><svg class="bi" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>Module <select id="modSel"></select></label><button id="modelPill" type="button" title="Provider and model. Click to change."></button></div>
@@ -92,6 +93,7 @@
         <input id="fileIn" type="file" multiple hidden>
         <button id="tuneBtn" type="button" aria-label="Chat settings" title="Settings for this chat: instructions, temperature, length"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><circle cx="16" cy="7" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="17" r="2.4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
         <button id="cmpBtn" type="button" aria-label="Compare models" title="Ask the same question to 2 or 3 models side by side"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6v14H4zM14 5h6v14h-6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+        <button id="refBtn" type="button" aria-label="Refine question" title="Refine your question: the AI rewrites it to be clearer, then you confirm it (can be undone)"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L17 7M14 4l1-2 1 2 2 1-2 1-1 2-1-2-2-1 2-1zM19 11l.7-1.4L21 9l-1.3-.6L19 7l-.7 1.4L17 9l1.3.6L19 11zM6 5l.6-1.2L8 3.2 6.6 2.6 6 1.4 5.4 2.6 4 3.2l1.4.6L6 5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <textarea id="input" rows="2" placeholder="Message. Enter to send, Shift+Enter for a new line"></textarea>
         <button id="sendBtn" type="button"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L3 10.5l7 2.5 2.5 7L21 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span id="sendLbl">Send</span></button>
       </div>
@@ -115,6 +117,7 @@
   <button type="button" data-m="editcourse">Edit course</button>
   <button type="button" data-m="hls">Highlights and questions</button>
   <button type="button" data-m="quiz">Quiz me on this chat</button>
+  <button type="button" data-m="practice">Practice problems</button>
   <button type="button" data-m="md">Copy as Markdown</button>
   <button type="button" data-m="dl">Download as .md file</button>
   <div class="mm-title">Move to</div>
@@ -164,6 +167,7 @@
   <button type="button" data-ma="dlmd" role="menuitem">Download chat as .md file</button>
   <button type="button" data-ma="compare" role="menuitem">Compare models side by side</button>
   <button type="button" data-ma="quiz" role="menuitem">Quiz me on this chat</button>
+  <button type="button" data-ma="practice" role="menuitem">Practice problems</button>
   <button type="button" data-ma="editcourse" role="menuitem">Edit this course</button>
   <button type="button" data-ma="highlights" role="menuitem">Highlights and questions<kbd>Alt+H</kbd></button>
   </div>
@@ -196,6 +200,7 @@
   <button type="button" data-ma="getstarted" role="menuitem">Get started: add a free key or a model&hellip;</button>
   </div>
   <div class="am-sep"></div>
+  <button type="button" data-ma="support" role="menuitem">Support Teq Vault on Ko-fi</button>
   <button type="button" data-ma="settings" role="menuitem">Settings<kbd>Ctrl+,</kbd></button>
 </div>
 <dialog id="startDlg" class="wide">
@@ -295,6 +300,11 @@
   <h3 id="revTitle">Revision cards</h3>
   <div id="revBody"></div>
   <div class="dlg-actions"><button type="button" id="revClose">Close</button></div>
+</dialog>
+<dialog id="prDlg" class="wide">
+  <h3 id="prTitle">Practice</h3>
+  <div id="prBody"></div>
+  <div class="dlg-actions"><button type="button" id="prClose">Close</button></div>
 </dialog>
 <dialog id="quizDlg" class="wide">
   <h3 id="quizTitle">Quiz</h3>

@@ -24,6 +24,8 @@
   let mode = load(LS.mode, 't');
   const lv = { tab: 'this', q: '', sort: 'sec', sel: null, sec: {} };
   let replyTo = null;
+  let ref = { chat: null, vers: [], pos: 0, busy: false, ctl: null, orig: '', prop: null, mode: '' };
+  let focus = null; // { chat, id }: one side thread shown on its own
   let ctl = null;
   let running = null;
 
@@ -62,6 +64,7 @@
   /* ---------- rendering ---------- */
 
   function render(scrollId) {
+    if (ref.chat !== cur) refReset();
     renderSide(); renderBar(); renderChat(scrollId); renderReplyChip(); renderModSel(); renderLesson();
     setTimeout(() => { if (typeof maybeTip === 'function') maybeTip(); }, 1200);
   }
@@ -627,6 +630,24 @@
   }
 
   function summaryOf(e) { return e.sumAI || e.sumFirst || trunc(e.a, 140); }
+  function looksPractice(e) {
+    const a = String(e.a || '');
+    const heads = (a.match(/^\s*(?:#{1,4}\s*)?\**\s*(?:practice\s+)?(?:problem|exercise|question|challenge)\s*#?\d+/gim) || []).length;
+    return heads >= 3 || (heads >= 2 && /\b(practice|exercises?|drills?|problems?|test me|quiz me)\b/i.test(e.q));
+  }
+  function chainOf(chat, e) { // the questions above e, outermost first
+    const out = []; let c = e, g = 0;
+    while (c && c.replyTo && g++ < 60) { const p = chat.exs.find((x) => x.id === c.replyTo); if (!p) break; out.unshift(p); c = p; }
+    return out;
+  }
+  function crumbsHtml(chat, e) {
+    const ch = chainOf(chat, e);
+    if (!ch.length) return '';
+    let list = ch.map((x) => ({ x: x, gap: false }));
+    if (list.length > 4) list = [list[0], { gap: true }].concat(list.slice(-2));
+    return '<div class="crumbs" aria-label="Where this question sits">' + list.map((it) => it.gap ? '<span class="cgap">\u2026</span>' :
+      '<button type="button" class="crumb' + (it.x.anchor ? '' : ' root') + '" data-act="crumb" data-id="' + it.x.id + '" title="' + esc(trunc(it.x.q, 160)) + '"><b>#' + it.x.n + '</b> ' + esc(trunc(it.x.title || it.x.q, 26)) + '</button>').join('<span class="csep">\u203a</span>') + '</div>';
+  }
   function kidsOf(chat, e) { return chat.exs.filter((c) => c.replyTo === e.id && c.anchor); }
 
   function answerHtml(chat, e) {
@@ -662,11 +683,12 @@
     const kidsN = kidsOf(chat, e).length;
     const kind = side || e.anchor ? ' k-side' : (e.replyTo ? ' k-reply' : ' k-main');
     let h = '<div class="card' + (side ? ' side' : '') + kind + '" id="ex-' + e.id + '">';
+    if (side && e.anchor && !(focus && focus.id === e.id) && chainOf(chat, e).length >= 2) h += crumbsHtml(chat, e);
     if (side && e.anchor) {
       h += '<div class="quote">' + esc(e.anchor.text.length > 300 ? e.anchor.text.slice(0, 300) + '\u2026' : e.anchor.text) + '</div>';
     }
     h += '<div class="q"><span class="n">#' + e.n + '</span><span class="qt">' + (e.title ? '<span class="qtt"><span class="qhl">' + esc(e.title) + '</span></span><small class="qraw" title="What you typed">' + esc(trunc(e.q, 120)) + '</small>' : '<span class="qhl">' + esc(e.q) + '</span>') + '</span>' + tag + re +
-      via + (side ? '' : '<button type="button" class="rbtn" data-act="move" data-id="' + e.id + '">' + SVG.move + 'Move</button>') +
+      via + (side ? (focus && focus.id === e.id ? '' : '<button type="button" class="rbtn" data-act="focus" data-id="' + e.id + '" title="Show just this thread, full width">Focus</button>') : '<button type="button" class="rbtn" data-act="move" data-id="' + e.id + '">' + SVG.move + 'Move</button>') +
       '<button type="button" class="rbtn" data-act="reply" data-id="' + e.id + '">' + SVG.reply + 'Reply</button></div>';
     if (e.att && e.att.length) h += '<div class="atts">' + e.att.map((a) => '<span class="achip ro">' + attIcon(a.k) + ' ' + esc(trunc(a.n, 30)) + ' <small>' + fmtSize(a.s) + '</small></span>').join('') + '</div>';
     if (e.status === 'streaming') {
@@ -677,6 +699,7 @@
         h += '<div class="ahead' + (open ? ' isopen' : '') + '" data-act="toggle" data-id="' + e.id + '" title="' + (open ? 'Hide this answer (your question stays)' : 'Show the full answer') + '"><span class="ch">' + (open ? SVG.spark : '\u25b8') + '</span><span>' +
           (open ? 'Answer' : esc(summaryOf(e)) + more) + '</span>' + (open && e.srcUsed && e.srcUsed.length ? '<small class="by srcby" title="Built with excerpts from: ' + esc(e.srcUsed.join(', ')) + '">from your files</small>' : '') + (open && e.by ? '<small class="by" title="Written by ' + esc(e.byp || 'this provider') + ' \u00b7 ' + esc(e.by) + '">' + esc(e.by) + '</small>' : '') + '<span class="atog">' + (open ? 'Hide answer \u25b4' : 'Show answer \u25be') + '</span></div>';
         if (open) h += '<div class="abody" data-ex="' + e.id + '">' + answerHtml(chat, e) + '</div>';
+        if (open && e.status === 'done' && looksPractice(e)) h += '<div class="prnudge"><span>' + (e.prDone ? 'These problems are in Practice, where each one gets checked.' : 'These look like practice problems. Answer them in Practice instead: you write your work, each problem is checked with feedback, and nothing here turns into a new chat question.') + '</span><button type="button" class="primary" data-act="topractice" data-id="' + e.id + '">' + (e.prDone ? 'Open Practice' : 'Do these in Practice') + '</button>' + (e.prDone ? '<button type="button" data-act="topractice" data-again="1" data-id="' + e.id + '" title="Make the set again from this answer">Redo</button>' : '') + '</div>';
         if (open && e.srcRefs && e.srcRefs.length) h += '<div class="srcref"><b>Parts of your files used:</b> ' + e.srcRefs.map((r) => esc(r)).join(' \u00b7 ') + '</div>';
       }
       if (e.status === 'error') {
@@ -698,6 +721,17 @@
         '<p><b>Click a line of code, click the Ask tag on a paragraph, or highlight any text, to ask about just that part.</b> The answer appears right under it, so you never scroll back.</p>' +
         '<p><button type="button" class="primary" data-act="demo">See how it works</button> <button type="button" data-act="tour">Take the quick tour</button> <button type="button" data-act="help">How to use TeqThread</button></p>' +
         ((!c.key && !c.nokey) ? '<p>No AI is set up yet. <button type="button" class="primary" data-act="getstarted">Get started: free key or on-device model</button></p>' : '') + '</div>';
+      return;
+    }
+    if (focus && focus.chat !== chat.id) focus = null;
+    const fx = focus && chat.exs.find((x) => x.id === focus.id);
+    if (focus && !fx) focus = null;
+    if (fx) {
+      box.innerHTML = '<div class="focusbar"><button type="button" class="primary" data-act="unfocus">\u2190 Back to the full thread</button>' +
+        '<span class="fhint">Showing one thread</span></div>' + crumbsHtml(chat, fx) + card(chat, fx, false, true);
+      paintAll(chat);
+      if (scrollId) { const el = document.getElementById('ex-' + scrollId); if (el) el.scrollIntoView({ block: 'nearest' }); }
+      else { const sc = $('#scroll'); if (sc) sc.scrollTop = 0; }
       return;
     }
     if (effMode(chat) === 'l') { lessonReader(chat, box); return; }
@@ -727,7 +761,8 @@
           esc(t.title) + (t.unread ? '<span class="dot" title="New reply"></span>' : '') +
           '<span class="cnt">' + cnt + '</span>' +
           (t.quiz ? '<span class="qbadge" title="Last quiz">Quiz ' + t.quiz.score + '/' + t.quiz.total + '</span>' : '') +
-          (t.manual ? '<span class="gtools"><button type="button" class="gt" data-act="quiz" data-id="' + t.id + '">Quiz me</button><button type="button" class="gt" data-act="askhere" data-id="' + t.id + '">Ask here</button>' +
+          (t.pr && t.pr.items ? '<span class="qbadge" title="Practice problems answered correctly">Practice ' + t.pr.items.filter((x) => x.best === 'correct').length + '/' + t.pr.items.length + '</span>' : '') +
+          (t.manual ? '<span class="gtools"><button type="button" class="gt" data-act="quiz" data-id="' + t.id + '">Quiz me</button><button type="button" class="gt" data-act="practice" data-id="' + t.id + '">Practice</button><button type="button" class="gt" data-act="askhere" data-id="' + t.id + '">Ask here</button>' +
             '<button type="button" class="gt" data-act="export" data-id="' + t.id + '">Export</button>' +
             '<button type="button" class="gt" data-act="editmod" data-id="' + t.id + '">Edit</button></span>' : '') + '</div>';
         if (!closed) {
@@ -804,9 +839,11 @@
     if (running) { if (ctl) ctl.abort(); return; }
     const text = $('#input').value.trim();
     if (!text && !pending.length) return;
+    if (ref.busy) refReset();
     const chat = getChat() || newChat();
     const cfg = ready(chat);
     if (!cfg) return;
+    focus = null;
     if (pending.some((f) => f.kind === 'pdf') && cfg.kind === 'openai') {
       attNote = 'PDF files work with Claude and Gemini. Pick one of those for this chat, or paste the text.'; renderAtt(); return;
     }
@@ -819,9 +856,113 @@
       pending = []; attNote = ''; renderAtt();
     }
     $('#input').value = ''; $('#input').style.height = '';
-    replyTo = null;
+    replyTo = null; refReset();
     await run(chat, ex);
   }
+
+  /* ---------- refine question ---------- */
+  function refReset() { if (ref.ctl) { try { ref.ctl.abort(); } catch (e) {} } ref = { chat: cur, vers: [], pos: 0, busy: false, ctl: null, orig: '', prop: null, mode: '' }; refDraw(); }
+  function refDraw() {
+    const el = $('#refBar'); if (!el) return;
+    const btn = $('#refBtn'); if (btn) btn.classList.toggle('on', !!ref.mode);
+    const canUndo = ref.pos > 0, canRedo = ref.pos < ref.vers.length - 1;
+    const hist = (canUndo ? '<button type="button" data-ref="undo">Undo</button>' : '') + (canRedo ? '<button type="button" data-ref="redo">Redo</button>' : '');
+    if (ref.mode === 'busy') {
+      el.hidden = false; el.innerHTML = '<span class="refmsg">Refining your question\u2026</span><button type="button" data-ref="cancel">Cancel</button>'; return;
+    }
+    if (ref.mode === 'ask' && ref.prop) {
+      const p = ref.prop;
+      el.hidden = false;
+      el.innerHTML = '<div class="refh"><b>Is this what you mean?</b>' + (p.changes ? '<span class="refwhy">' + esc(p.changes) + '</span>' : '') + '</div>' +
+        '<textarea id="refText" rows="3" aria-label="Refined question">' + esc(p.refined) + '</textarea>' +
+        (p.questions.length ? '<div class="refqs"><span>Things I wasn\'t sure about:</span><ul>' + p.questions.map((q) => '<li>' + esc(q) + '</li>').join('') + '</ul></div>' : '') +
+        '<div class="refrow"><input id="refSay" type="text" placeholder="Not quite? Tell me what you mean" aria-label="What you mean"><button type="button" data-ref="again">Refine again</button></div>' +
+        '<div class="refrow"><button type="button" class="primary" data-ref="apply">Yes, use this</button><button type="button" data-ref="cancel">Keep mine</button>' + hist + '</div>' +
+        '<div class="hint" id="refNote"></div>';
+      return;
+    }
+    if (ref.mode === 'err') {
+      el.hidden = false; el.innerHTML = '<span class="refmsg bad">' + esc(ref.err || 'Could not refine.') + '</span><button type="button" data-ref="cancel">Close</button>'; return;
+    }
+    if (ref.mode === 'done') {
+      el.hidden = false;
+      el.innerHTML = '<span class="refmsg">' + (ref.pos > 0 ? 'Question refined.' : 'Back to your original.') + '</span>' + hist + '<button type="button" data-ref="cancel" aria-label="Close">\u2715</button>'; return;
+    }
+    el.hidden = true; el.innerHTML = '';
+  }
+  function refSetInput(v) { const i = $('#input'); i.value = v; i.style.height = 'auto'; i.style.height = Math.min(i.scrollHeight, window.innerHeight * 0.4) + 'px'; }
+  function refPrompt(draft, extra) {
+    const chat = getChat(), bits = [];
+    if (chat && chat.course) bits.push('This is a course on: ' + (chat.course.title || chat.title) + (chat.course.goal ? ' (goal: ' + chat.course.goal + ')' : '') + '.');
+    const t = chat && chat.mod && chat.topics.find((x) => x.id === chat.mod); if (t) bits.push('Current module: ' + t.title + '.');
+    const par = replyTo && chat && chat.exs.find((x) => x.id === replyTo);
+    const recent = par ? [par] : (chat ? chat.exs.slice(-2) : []);
+    recent.forEach((e) => bits.push((par ? 'The learner is replying to this earlier exchange. ' : 'Recent exchange. ') + 'Question: ' + trunc(e.q, 300) + '\nAnswer began: ' + trunc(e.a || '', 400)));
+    if (pending.length) bits.push('The learner also attached ' + pending.length + ' file(s) that you cannot see. Keep any reference to them.');
+    return 'You help someone ask better questions to an AI assistant. Rewrite their draft so it is clear, specific and self-contained, with the same intent, the same voice and the same language. Do NOT answer it. Do not add requirements, assumptions or topics they did not imply. Keep code, formulas, names and numbers exactly as written. Keep it about the same length unless it was vague. ' +
+      'If a key detail is missing, still give your best-guess version, and list up to 2 short questions in "questions" that the person could answer to make it better. If the draft is already clear, return it unchanged and say "Already clear." in "changes".\n' +
+      (bits.length ? '\nContext:\n' + bits.join('\n') + '\n' : '') +
+      '\nDraft:\n' + draft + '\n' + (extra || '') +
+      '\nReply with ONLY valid JSON, no code fence: {"refined":"the rewritten question","changes":"one short sentence on what you changed","questions":["..."]}';
+  }
+  async function refRun(draft, extra) {
+    const chat = getChat() || null; if (!chat) return;
+    const cfg = ready(chat); if (!cfg) return;
+    if (ref.ctl) { try { ref.ctl.abort(); } catch (e) {} }
+    const ctl = new AbortController(), my = ref; ref.ctl = ctl; ref.busy = true; ref.mode = 'busy'; refDraw();
+    try {
+      const out = await streamChat({ kind: cfg.kind, base: cfg.base, key: cfg.key, model: cfg.model, system: '', maxTokens: 1200, signal: ctl.signal, messages: [{ role: 'user', content: refPrompt(draft, extra) }] });
+      if (ref !== my || ctl.signal.aborted) return;
+      const j = jsonOf(out);
+      if (!j || typeof j.refined !== 'string' || !j.refined.trim()) throw new Error('Could not read the refined question. Try again.');
+      ref.prop = { refined: j.refined.trim(), changes: typeof j.changes === 'string' ? j.changes.trim() : '', questions: Array.isArray(j.questions) ? j.questions.filter((x) => typeof x === 'string' && x.trim()).slice(0, 2).map((x) => x.trim()) : [] };
+      ref.mode = 'ask'; ref.err = '';
+    } catch (e) {
+      if (ref !== my || ctl.signal.aborted) return;
+      ref.mode = 'err'; ref.err = (e && e.message) || 'Something went wrong.';
+    }
+    ref.busy = false; ref.ctl = null; refDraw();
+    const f = $('#refSay'); if (f && ref.mode === 'ask') f.focus();
+  }
+  function refStart() {
+    if (ref.chat !== cur) refReset();
+    if (ref.busy) return;
+    const text = $('#input').value.trim();
+    if (!text) { ref.mode = 'err'; ref.err = 'Type your question first, then press Refine.'; refDraw(); return; }
+    ref.orig = text; ref.prop = null; refRun(text, '');
+  }
+  function refApply() {
+    const t = $('#refText'); const v = t ? t.value.trim() : ''; if (!v) { const n = $('#refNote'); if (n) n.textContent = 'The question is empty.'; return; }
+    const input = $('#input');
+    if (!ref.vers.length) ref.vers = [input.value]; // version 0 is what was in the box before refining
+    else if (input.value !== ref.vers[ref.pos]) { ref.vers.splice(ref.pos + 1); ref.vers.push(input.value); ref.pos = ref.vers.length - 1; }
+    ref.vers.splice(ref.pos + 1); ref.vers.push(v); ref.pos = ref.vers.length - 1;
+    refSetInput(v); ref.mode = 'done'; ref.prop = null; refDraw(); input.focus();
+  }
+  function refGo(d) {
+    const input = $('#input');
+    if (input.value !== ref.vers[ref.pos]) { ref.vers.splice(ref.pos + 1); ref.vers.push(input.value); ref.pos = ref.vers.length - 1; } // keep what was typed since, so nothing is lost
+    const np = ref.pos + d; if (np < 0 || np >= ref.vers.length) return;
+    ref.pos = np; refSetInput(ref.vers[np]); ref.mode = 'done'; ref.prop = null; refDraw(); input.focus();
+  }
+  $('#refBtn').addEventListener('click', () => { if (ref.mode === 'ask' || ref.mode === 'busy') return; refStart(); });
+  $('#refBar').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-ref]'); if (!b) return; const a = b.getAttribute('data-ref');
+    if (a === 'apply') refApply();
+    else if (a === 'undo') refGo(-1);
+    else if (a === 'redo') refGo(1);
+    else if (a === 'cancel') { if (ref.ctl) { try { ref.ctl.abort(); } catch (e) {} } ref.busy = false; ref.ctl = null; ref.mode = ''; ref.prop = null; refDraw(); }
+    else if (a === 'again') {
+      const say = ($('#refSay').value || '').trim(), t = $('#refText'), cur2 = t ? t.value.trim() : ref.prop.refined;
+      if (!say) { $('#refNote').textContent = 'Tell me what you mean first, then press Refine again.'; return; }
+      refRun(ref.orig, '\nYour previous rewrite was:\n' + cur2 + '\nThe person says: ' + say + '\nUse what they said to correct the rewrite. Treat it as information about what they meant.\n');
+    }
+  });
+  $('#refBar').addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') { ev.preventDefault(); const c = $('#refBar [data-ref=cancel]'); if (c) c.click(); return; }
+    if (ev.key === 'Enter' && ev.target.id === 'refSay') { ev.preventDefault(); const a = $('#refBar [data-ref=again]'); if (a) a.click(); }
+    else if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey) && ev.target.id === 'refText') { ev.preventDefault(); refApply(); }
+  });
 
   async function askAbout(exId, anchor, text) {
     const chat = getChat();
@@ -843,7 +984,7 @@
     if (chat.closed[e.topicId]) chat.closed[e.topicId] = false;
   }
 
-  const APP_VER = '0.33.0', reqLog = [];
+  const APP_VER = '0.37.1', reqLog = [];
   let lastReq = null;
   function logReq(cf, ex, res) { reqLog.push({ t: new Date().toLocaleTimeString(), pv: cf.provider, model: cf.model, ex: ex.n, res: res }); if (reqLog.length > 15) reqLog.shift(); }
   /* typewriter: reveal streamed text smoothly; ex.a always holds the full text */
@@ -1025,6 +1166,7 @@
       needs = true;
     }
     if (e.anchor) needs = true;
+    if (focus) { focus = null; needs = true; }
     openChain(chat, e);
     if (needs) { persist(); render(); }
     const el = document.getElementById('ex-' + id);
@@ -1061,6 +1203,17 @@
       persist(); render();
     } else if (act === 'reply') {
       replyTo = id; renderReplyChip(); $('#input').focus();
+    } else if (act === 'topractice') {
+      const pe = chat.exs.find((x) => x.id === id);
+      if (pe) toPractice(chat, pe, t);
+    } else if (act === 'focus') {
+      focus = { chat: chat.id, id: id }; renderChat();
+    } else if (act === 'unfocus') {
+      const back = focus && focus.id; focus = null; renderChat(); if (back) jumpTo(back);
+    } else if (act === 'crumb') {
+      const ce = chat.exs.find((x) => x.id === id);
+      if (focus && ce && ce.anchor) { focus = { chat: chat.id, id: id }; renderChat(); }
+      else jumpTo(id);
     } else if (act === 'jump') {
       jumpTo(id);
     } else if (act === 'retry') {
@@ -1081,6 +1234,8 @@
       }
     } else if (act === 'quiz') {
       const tp = chat.topics.find((x) => x.id === id); if (tp) startQuiz(chat, tp);
+    } else if (act === 'practice') {
+      const tp = chat.topics.find((x) => x.id === id); if (tp) startPractice(chat, tp);
     } else if (act === 'tour') {
       startTour();
     } else if (act === 'pickmodel') {
@@ -1738,6 +1893,220 @@
   });
   $('#quizClose').addEventListener('click', () => closeDlg($('#quizDlg')));
   ACTIONS.quiz = () => startQuiz(getChat(), null);
+
+  /* ---------- practice: problems you answer, checked with feedback ---------- */
+
+  let pr = null;
+  const PV = { correct: 'Correct', partly: 'Almost there', incorrect: 'Not yet' };
+  function jsonOf(text) {
+    const s = String(text || '').replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, '').trim();
+    const a = s.indexOf('{'), b = s.lastIndexOf('}'); if (a < 0 || b < a) return null;
+    try { return JSON.parse(s.slice(a, b + 1)); } catch (e) { return null; }
+  }
+  function prSet(o) { return o.t ? o.t.pr : o.chat.pr; }
+  function prSave(o, set) { if (o.t) o.t.pr = set; else o.chat.pr = set; persist(); }
+  function prTally(set) {
+    const r = { correct: 0, partly: 0, incorrect: 0, open: 0 };
+    set.items.forEach((x) => { if (x.best) r[x.best]++; else r.open++; });
+    return r;
+  }
+  function startPractice(chat, t) {
+    if (!chat) { toast('Start a chat first.'); return; }
+    if (!t && !quizSource(chat, null)) { toast('Nothing to practice yet. Ask a few questions first.'); return; }
+    pr = { chat, t, set: null, i: 0, busy: false };
+    $('#prTitle').textContent = 'Practice: ' + (t ? t.title : chat.title);
+    const old = prSet(pr);
+    if (old && old.items && old.items.length) {
+      const tl = prTally(old);
+      pr.set = old;
+      $('#prBody').innerHTML = '<p>You have a practice set' + (old.done ? ' (finished).' : ' in progress.') + ' ' + tl.correct + ' of ' + old.items.length + ' correct so far.</p>' +
+        '<p><button type="button" class="primary" data-pr="resume">' + (old.done ? 'See results' : 'Continue') + '</button> <button type="button" data-pr="fresh">Make a new set</button></p>';
+    } else prSetup();
+    openDlg($('#prDlg'));
+  }
+  function prSetup() {
+    $('#prBody').innerHTML = '<p>You get problems to work out. Write your work, press Check, and get feedback on it. It stays here, so it never turns into a chat question.</p>' +
+      '<div class="pickrow"><label>How many <select id="prN"><option>3</option><option selected>5</option><option>8</option></select></label>' +
+      '<label>Kind <select id="prK"><option value="mixed">Mixed</option><option value="work">Calculations and written answers</option><option value="code">Code</option></select></label>' +
+      '<label>Difficulty <select id="prL"><option>Easy</option><option selected>Mixed</option><option>Hard</option></select></label></div>' +
+      '<p><button type="button" class="primary" id="prStart" data-pr="start">Make my practice set</button> <span id="prNote" class="hint"></span></p>';
+  }
+  async function prGenerate() {
+    const { chat, t } = pr, n = $('#prN').value, kind = $('#prK').value, lvl = $('#prL').value;
+    const cfg = ready(chat); if (!cfg) return;
+    $('#prStart').disabled = true; $('#prNote').className = 'hint'; $('#prNote').textContent = 'Writing your problems\u2026';
+    const src = quizSource(chat, t);
+    const topic = t ? 'Module: ' + t.title + (t.summary ? ' (' + t.summary + ')' : '') + (chat.course ? '\nCourse: ' + chat.course.title + (chat.course.level ? ' (' + chat.course.level + ' level)' : '') : '') : 'Chat: ' + chat.title;
+    const kindTxt = kind === 'code' ? 'All problems are coding problems: the learner writes code in their answer.' : kind === 'work' ? 'All problems are calculations or short written answers: the learner shows their work in text.' : 'Mix calculations or written answers with coding problems if the topic involves code.';
+    const prompt = 'Write exactly ' + n + ' practice problems for a learner. Difficulty: ' + lvl + '. ' + kindTxt + '\n' + topic +
+      (src ? '\n\nBase them on this material the learner has covered:\n"""\n' + src + '\n"""' : '\n\nNo material has been covered yet, so practice the core ideas of the topic.') +
+      '\n\nRules: each problem must be something the learner can answer by typing, with a clear single goal that can be checked. Make them different from each other and from examples in the material. Write math in LaTeX with $...$ and put code in fenced blocks. Give a short hint that nudges without solving, and a complete worked solution with the final answer. Reply with ONLY valid JSON, no code fence, in this shape:\n' +
+      '{"problems":[{"title":"short heading","q":"the complete problem, starting with what the learner must do","kind":"work or code","hint":"a nudge","solution":"worked solution and final answer"}]}';
+    try {
+      const out = await streamChat({ kind: cfg.kind, base: cfg.base, key: cfg.key, model: cfg.model, system: '', maxTokens: 7000, messages: [{ role: 'user', content: prompt }] });
+      const j2 = jsonOf(out), items = j2 && (j2.problems || []).filter((x) => x && typeof x.q === 'string' && x.q.trim() && typeof x.solution === 'string')
+        .map((x) => ({ title: String(x.title || '').slice(0, 80), q: x.q, kind: x.kind === 'code' ? 'code' : 'work', hint: String(x.hint || ''), solution: x.solution, tries: [], best: null, draft: '', hinted: false, shown: false }));
+      if (!items || !items.length) throw new Error('The model did not return usable problems. Try again, or use a stronger model.');
+      pr.set = { ts: Date.now(), items: items, done: false }; pr.i = 0; prSave(pr, pr.set); render(); prShow();
+    } catch (e) { $('#prStart').disabled = false; $('#prNote').className = 'hint bad'; $('#prNote').textContent = (e && e.message) || 'Something went wrong.'; }
+  }
+  function prVerdictHtml(tr) {
+    return '<div class="prfb v-' + tr.v + '"><b>' + PV[tr.v] + '.</b> ' + MD.render(tr.f) + '</div>';
+  }
+  function prShow() {
+    const set = pr.set, it = set.items[pr.i];
+    const dots = set.items.map((x, k) => '<button type="button" class="prdot' + (k === pr.i ? ' cur' : '') + (x.best ? ' v-' + x.best : '') + '" data-pr="go" data-k="' + k + '" title="Problem ' + (k + 1) + (x.best ? ': ' + PV[x.best] : '') + '">' + (k + 1) + '</button>').join('');
+    const last = it.tries[it.tries.length - 1];
+    $('#prBody').innerHTML = '<div class="prtop"><div class="prdots">' + dots + '</div><button type="button" data-pr="finish" class="prfin">Finish and see results</button></div>' +
+      (it.title ? '<h4 class="prt">' + esc(it.title) + '</h4>' : '') + '<div class="prq">' + MD.render(it.q) + '</div>' +
+      '<textarea id="prWork" class="prwork' + (it.kind === 'code' ? ' code' : '') + '" rows="' + (it.kind === 'code' ? 10 : 6) + '" spellcheck="false" placeholder="' + (it.kind === 'code' ? 'Write your code here' : 'Show your work and your answer. You can write math like $x^2 + 1$.') + '">' + esc(it.draft || (last ? last.w : '')) + '</textarea>' +
+      '<div id="prPrev" class="prprev" hidden></div>' +
+      '<div class="prbtns"><button type="button" class="primary" data-pr="check" id="prCheck">' + (it.tries.length ? 'Check again' : 'Check my work') + '</button>' +
+      '<button type="button" data-pr="hint">Hint</button><button type="button" data-pr="solution">Show solution</button><span id="prNote" class="hint"></span></div>' +
+      '<div id="prOut">' + (last ? prVerdictHtml(last) : '') + (it.hinted ? '<div class="prhint"><b>Hint:</b> ' + MD.render(it.hint || 'No hint for this one.') + '</div>' : '') + (it.shown ? '<div class="prsol"><b>Solution</b>' + MD.render(it.solution) + '</div>' : '') +
+      '</div><div class="prfu"><h4>Ask a follow-up</h4><div id="prThread">' + (it.ask || []).map(prQaHtml).join('') + '</div>' +
+      '<div class="prfurow"><textarea id="prAsk" rows="2" placeholder="Ask anything about this problem. It stays here, not in the chat."></textarea><button type="button" class="primary" data-pr="fu" id="prFu">Ask</button></div>' +
+      (last ? '<p><button type="button" class="linkbtn" data-pr="ask">Move this problem to the chat instead</button></p>' : '') + '</div>';
+    prPreview();
+  }
+  function prQaHtml(x) {
+    return '<div class="prqa"><div class="prqq"><b>You</b> ' + esc(x.q) + '</div><div class="prqa-a">' + (x.a ? MD.render(x.a) : '<span class="dots"></span>') + '</div></div>';
+  }
+  async function prFollow() {
+    if (pr.busy) return;
+    const idx = pr.i, it = pr.set.items[idx], q = ($('#prAsk').value || '').trim();
+    if (!q) return;
+    const cfg = ready(pr.chat); if (!cfg) return;
+    const last = it.tries[it.tries.length - 1], prior = (it.ask || []).filter((x) => x.a);
+    pr.busy = true; it.draft = $('#prWork').value;
+    const rec = { q: q, a: '' }; it.ask = it.ask || []; it.ask.push(rec);
+    $('#prAsk').value = ''; $('#prFu').disabled = true;
+    $('#prThread').insertAdjacentHTML('beforeend', prQaHtml(rec));
+    const node = () => (pr.i === idx ? $('#prThread .prqa:last-child .prqa-a') : null);
+    const prompt = 'You are a patient tutor. A learner is practicing the problem below and has a follow-up question. Answer it clearly and briefly, in plain words, speaking to the learner. Do not hand over the complete solution unless the learner has already solved it, has used Show solution, or asks for it directly; otherwise guide with hints and small steps. Write math in LaTeX with $...$ and code in fenced blocks.\n\nProblem:\n' + it.q +
+      '\n\nReference solution (private, for your own checking):\n' + it.solution +
+      (last ? '\n\nThe learner\'s latest work:\n' + last.w + '\n\nFeedback they were given: ' + last.f : (it.draft ? '\n\nThe learner\'s work so far:\n' + it.draft : '\n\nThe learner has not written anything yet.')) +
+      (it.shown ? '\n\nThe learner has already looked at the solution.' : '') +
+      (prior.length ? '\n\nEarlier follow-up questions:\n' + prior.map((x) => 'Learner: ' + x.q + '\nTutor: ' + x.a).join('\n\n') : '') +
+      '\n\nThe learner\'s follow-up question:\n' + q;
+    let timer = null;
+    const paint = () => { timer = null; const n = node(); if (n) { n.innerHTML = MD.render(rec.a); n.scrollIntoView({ block: 'nearest' }); } };
+    try {
+      await streamChat({ kind: cfg.kind, base: cfg.base, key: cfg.key, model: cfg.model, system: '', maxTokens: 2500, messages: [{ role: 'user', content: prompt }],
+        onDelta: (d) => { rec.a += d; if (!timer) timer = setTimeout(paint, 120); } });
+      if (!rec.a.trim()) rec.a = 'The model sent nothing back. Try asking again.';
+    } catch (e) { rec.a = (rec.a ? rec.a + '\n\n' : '') + 'Could not finish the answer: ' + ((e && e.message) || 'something went wrong') + '.'; }
+    clearTimeout(timer); paint();
+    pr.busy = false; const f = $('#prFu'); if (f) f.disabled = false;
+    prSave(pr, pr.set);
+  }
+  function prPreview() {
+    const w = $('#prWork'), pv = $('#prPrev'); if (!w || !pv) return;
+    const v = w.value, has = /\$[^$\n]+\$|\\\(|\\\[/.test(v);
+    pv.hidden = !has; if (has) pv.innerHTML = '<small>Preview</small>' + MD.render(v);
+  }
+  async function prCheck() {
+    if (pr.busy) return;
+    const it = pr.set.items[pr.i], w = $('#prWork').value.trim();
+    if (!w) { $('#prNote').className = 'hint bad'; $('#prNote').textContent = 'Write your work first.'; return; }
+    const cfg = ready(pr.chat); if (!cfg) return;
+    pr.busy = true; it.draft = w; $('#prCheck').disabled = true; $('#prNote').className = 'hint'; $('#prNote').textContent = 'Checking\u2026';
+    const prompt = 'You are a patient tutor marking a learner\'s work. Work out the problem yourself first. The reference solution is a guide only: a different correct method or form of the answer is also correct. Judge the reasoning as well as the final answer.\n\nProblem:\n' + it.q + '\n\nReference solution:\n' + it.solution + '\n\nLearner\'s work:\n"""\n' + w + '\n"""\n\n' +
+      'Reply with ONLY valid JSON, no code fence: {"verdict":"correct" or "partly" or "incorrect","feedback":"..."}. In feedback, speak to the learner directly in 2 to 6 sentences. Say what they did right, then point to the first real mistake and how to fix it. Do not write out the full solution unless the work is correct. If correct, confirm why and add one useful remark. Write math in LaTeX with $...$.';
+    try {
+      const out = await streamChat({ kind: cfg.kind, base: cfg.base, key: cfg.key, model: cfg.model, system: '', maxTokens: 1500, messages: [{ role: 'user', content: prompt }] });
+      const j2 = jsonOf(out);
+      if (!j2 || !/^(correct|partly|incorrect)$/.test(j2.verdict) || typeof j2.feedback !== 'string') throw new Error('Could not read the marking. Press Check again.');
+      it.tries.push({ w: w, v: j2.verdict, f: j2.feedback, ts: Date.now() });
+      const rank = { incorrect: 0, partly: 1, correct: 2 };
+      if (!it.best || rank[j2.verdict] > rank[it.best]) it.best = j2.verdict;
+      prSave(pr, pr.set); render();
+    } catch (e) { pr.busy = false; $('#prCheck').disabled = false; $('#prNote').className = 'hint bad'; $('#prNote').textContent = (e && e.message) || 'Something went wrong.'; return; }
+    pr.busy = false; prShow();
+  }
+  function prResults() {
+    const set = pr.set, tl = prTally(set), tot = set.items.length;
+    set.done = true; prSave(pr, set); render();
+    $('#prBody').innerHTML = '<div class="qzscore">' + tl.correct + ' / ' + tot + '</div><p>' + (tl.correct === tot ? 'All correct. This module is solid.' : tl.correct >= tot * 0.7 ? 'Good work. Look at the ones that are not green.' : 'Worth another pass. Go back into the open ones and try again, or ask about them in the chat.') + '</p>' +
+      '<div class="prlist">' + set.items.map((x, k) => '<div class="prrow"><button type="button" class="prdot v-' + (x.best || 'open') + '" data-pr="go" data-k="' + k + '">' + (k + 1) + '</button><span>' + esc(trunc(x.q.replace(/[`$*#]/g, ''), 110)) + '</span><small>' + (x.best ? PV[x.best] : 'Not tried') + (x.shown && x.best !== 'correct' ? ' \u00b7 solution shown' : '') + '</small></div>').join('') + '</div>' +
+      '<p><button type="button" class="primary" data-pr="fresh">New practice set</button></p>';
+  }
+  $('#prBody').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-pr]'); if (!b || !pr) return;
+    const a = b.getAttribute('data-pr');
+    const keep = () => { if (pr.set && $('#prWork')) pr.set.items[pr.i].draft = $('#prWork').value; };
+    if (a === 'start') prGenerate();
+    else if (a === 'fresh') prSetup();
+    else if (a === 'resume') { pr.i = Math.max(0, pr.set.items.findIndex((x) => !x.best)); if (pr.set.done) prResults(); else prShow(); }
+    else if (a === 'go') { keep(); pr.i = parseInt(b.getAttribute('data-k'), 10); pr.set.done = false; prShow(); }
+    else if (a === 'check') prCheck();
+    else if (a === 'fu') prFollow();
+    else if (a === 'hint') { keep(); pr.set.items[pr.i].hinted = true; prSave(pr, pr.set); prShow(); }
+    else if (a === 'solution') { keep(); const it = pr.set.items[pr.i]; it.shown = true; prSave(pr, pr.set); prShow(); }
+    else if (a === 'finish') { keep(); prResults(); }
+    else if (a === 'ask') {
+      const chat = pr.chat, t = pr.t, it = pr.set.items[pr.i], last = it.tries[it.tries.length - 1];
+      if (running) { toast('Wait for the current answer to finish.'); return; }
+      keep(); persist();
+      closeDlg($('#prDlg'));
+      const ex = createExchange(chat, 'I am practicing this problem and want to understand it better.\n\nProblem:\n' + it.q + '\n\nMy work:\n' + (last ? last.w : it.draft) + '\n\nThe feedback I got: ' + (last ? last.f : '') + '\n\nExplain what I am missing, simply, and help me fix it without just giving me the answer.', null, null, t || undefined);
+      if (t) { chat.mod = t.id; chat.closed[t.id] = false; mode = 'g'; }
+      run(chat, ex);
+    }
+  });
+  $('#prBody').addEventListener('click', (ev) => {
+    const t = ev.target.closest('[data-act=copy]'); if (!t) return;
+    const cb = t.closest('.code'); if (!cb) return;
+    copyText(Array.from(cb.children).filter((x) => x.tagName === 'PRE').map((x) => x.textContent).join('\n'));
+    t.textContent = 'Copied'; setTimeout(() => { t.textContent = 'Copy'; }, 1200);
+  });
+  $('#prBody').addEventListener('input', (ev) => { if (ev.target.id === 'prWork' && pr) { clearTimeout(pr.pt); pr.pt = setTimeout(prPreview, 250); } });
+  $('#prBody').addEventListener('keydown', (ev) => {
+    const w = ev.target;
+    if (w.id === 'prWork' && ev.key === 'Tab' && w.classList.contains('code')) {
+      ev.preventDefault(); const s = w.selectionStart; w.value = w.value.slice(0, s) + '  ' + w.value.slice(w.selectionEnd); w.selectionStart = w.selectionEnd = s + 2;
+    }
+    if (w.id === 'prWork' && ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); prCheck(); }
+    if (w.id === 'prAsk' && ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); prFollow(); }
+  });
+  $('#prClose').addEventListener('click', () => { if (pr && pr.set && $('#prWork')) { pr.set.items[pr.i].draft = $('#prWork').value; persist(); } closeDlg($('#prDlg')); });
+  ACTIONS.support = () => { window.open('https://ko-fi.com/teqvault', '_blank', 'noopener,noreferrer'); };
+  ACTIONS.practice = () => startPractice(getChat(), null);
+  async function toPractice(chat, e, btn) {
+    const tp = chat.topics.find((x) => x.id === e.topicId), t = tp && tp.manual ? tp : null;
+    const prev = t ? t.pr : chat.pr;
+    if (e.prDone && prev && prev.items && prev.items.length && !(btn && btn.hasAttribute('data-again'))) { startPractice(chat, t); return; }
+    if (btn && btn.hasAttribute('data-again') && prev && prev.items) {
+      const touched = (x) => x.tries.length || x.shown || x.hinted;
+      const mine = prev.items.filter((x) => x.src === e.id);
+      if (mine.length) { prev.items = prev.items.filter((x) => x.src !== e.id); }
+      else if (!prev.items.some(touched)) prev.items = [];
+      prev.done = false; e.prDone = false;
+    }
+    if (running) { toast('Wait for the current answer to finish.'); return; }
+    const cfg = ready(chat); if (!cfg) return;
+    if (btn) { btn.disabled = true; btn.textContent = 'Moving them to Practice\u2026'; }
+    const prompt = 'Below is a tutor\'s answer that contains practice problems for a learner. Turn exactly those problems into a practice set. Keep each problem in the same order and do not add or drop any. "q" must be the COMPLETE problem exactly as the tutor wrote it: first the instructions telling the learner what to do, then any code in a fenced block with its line breaks kept (copy the markdown, never squash code onto one line). "title" is a short heading such as Predict the Output. For each one write a short hint that nudges without solving, and a complete worked solution with the final answer (for a predict-the-output problem, the solution is the exact expected output with a one-line reason). Write math in LaTeX with $...$ and code in fenced blocks. Reply with ONLY valid JSON, no code fence, in this shape:\n' +
+      '{"problems":[{"title":"short heading","q":"the complete problem as written","kind":"work or code","hint":"a nudge","solution":"worked solution and final answer"}]}\n\nThe answer:\n"""\n' + String(e.a).slice(0, 14000) + '\n"""';
+    try {
+      const out = await streamChat({ kind: cfg.kind, base: cfg.base, key: cfg.key, model: cfg.model, system: '', maxTokens: 7000, messages: [{ role: 'user', content: prompt }] });
+      const j2 = jsonOf(out), items = j2 && (j2.problems || []).filter((x) => x && typeof x.q === 'string' && x.q.trim() && typeof x.solution === 'string')
+        .map((x) => ({ title: String(x.title || '').slice(0, 80), src: e.id, q: x.q, kind: x.kind === 'code' ? 'code' : 'work', hint: String(x.hint || ''), solution: x.solution, tries: [], best: null, draft: '', hinted: false, shown: false }));
+      if (!items || !items.length) throw new Error('The model did not return usable problems. Try again, or use a stronger model.');
+      const cur = t ? t.pr : chat.pr;
+      const first = cur && cur.items ? cur.items.length : 0;
+      const set = cur && cur.items && cur.items.length ? cur : { ts: Date.now(), items: [], done: false };
+      items.forEach((x) => set.items.push(x)); set.done = false;
+      e.prDone = true;
+      pr = { chat, t, set, i: first, busy: false };
+      prSave(pr, set); render();
+      $('#prTitle').textContent = 'Practice: ' + (t ? t.title : chat.title);
+      prShow(); openDlg($('#prDlg'));
+    } catch (er) {
+      if (btn) { btn.disabled = false; btn.textContent = 'Do these in Practice'; }
+      toast((er && er.message) || 'Could not move the problems to Practice.');
+    }
+  }
 
   /* ---------- first-run tour ---------- */
   const TOUR = [
@@ -3128,6 +3497,7 @@
     else if (act === 'dl') { if (!downloadText(safeName(c.title, 'chat') + '.md', chatMarkdown(c), 'text/markdown')) copyText(chatMarkdown(c)); }
     else if (act === 'hls') { hlFilter = 'all'; renderHlDlg(); openDlg($('#hlDlg')); }
     else if (act === 'quiz') { startQuiz(c, null); }
+    else if (act === 'practice') { startPractice(c, null); }
     else if (act === 'ren') { $('#renName').value = c.title; openDlg($('#renDlg')); setTimeout(() => { $('#renName').focus(); $('#renName').select(); }, 0); }
     else if (act === 'del') {
       if (running) return;
