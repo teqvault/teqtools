@@ -209,6 +209,29 @@ function createWindow() {
     }
   })
 
+  // Ask the page before closing so it can save or warn about unsaved work.
+  // The page answers with app:close-now; if it never does (crashed or still
+  // loading), close anyway after a few seconds so the window can't get stuck.
+  let allowClose = false
+  ipcMain.removeAllListeners('app:close-now')
+  ipcMain.on('app:close-now', () => {
+    allowClose = true
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close()
+  })
+  mainWindow.on('close', (e) => {
+    if (allowClose || mainWindow.webContents.isLoading() || mainWindow.webContents.isCrashed()) return
+    e.preventDefault()
+    mainWindow.webContents.send('app:before-close')
+    setTimeout(() => {
+      if (mainWindow && !mainWindow.isDestroyed() && !allowClose) {
+        // Only force-close if no dialog was shown (page unresponsive).
+        mainWindow.webContents.executeJavaScript('!!document.querySelector("[data-close-prompt]")').then((showing) => {
+          if (!showing) { allowClose = true; mainWindow.close() }
+        }).catch(() => { allowClose = true; mainWindow.close() })
+      }
+    }, 4000)
+  })
+
   mainWindow.on('closed', () => {
     mainWindow = null
   })
@@ -1083,6 +1106,10 @@ const template = [
         click: () => {
           mainWindow?.webContents.send('menu:show-shortcuts')
         },
+      },
+      {
+        label: 'Support on Ko-fi',
+        click: () => require('electron').shell.openExternal('https://ko-fi.com/teqvault'),
       },
       {
         label: 'Getting Started',

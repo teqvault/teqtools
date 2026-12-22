@@ -105,6 +105,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     push: (repoPath) => ipcRenderer.invoke('git:push', repoPath),
     pull: (repoPath) => ipcRenderer.invoke('git:pull', repoPath),
   },
+  app: {
+    // Fired when the user closes the window; the page must answer with closeNow().
+    onBeforeClose: (callback) => ipcRenderer.on('app:before-close', () => callback()),
+    closeNow: () => ipcRenderer.send('app:close-now'),
+  },
   menu: {
     onOpenFolder: (callback) => ipcRenderer.on('menu:open-folder', callback),
     onOpenFile: (callback) => ipcRenderer.on('menu:open-file', () => callback()),
